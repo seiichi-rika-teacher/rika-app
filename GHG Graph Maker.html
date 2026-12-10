@@ -1,0 +1,2062 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>温室効果ガス実験 グラフ自動まとめアプリ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Hiragino Sans"', '"Yu Gothic"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* タッチ操作の最適化 */
+    * { -webkit-tap-highlight-color: transparent; }
+    button, label, input, select { touch-action: manipulation; }
+
+    /* 印刷時の最適化 */
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+      .print-break-avoid { break-inside: avoid; }
+      .overflow-x-auto { overflow: visible !important; }
+      table { table-layout: fixed; width: 100% !important; font-size: 11px !important; }
+      th, td { padding: 6px 4px !important; white-space: normal !important; }
+    }
+
+    /* スピンボタン非表示 */
+    input[type="number"].no-spin::-webkit-outer-spin-button,
+    input[type="number"].no-spin::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"].no-spin {
+      -moz-appearance: textfield;
+    }
+
+    /* ドラッグ＆ドロップ時の強調 */
+    .drop-active {
+      border-color: #059669 !important;
+      background-color: #ecfdf5 !important;
+    }
+
+    .bar-fill {
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: fadeInUp 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- =========================================================
+       ヘッダー
+       ========================================================= -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
+          📊
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+            温室効果ガス実験｜グラフ自動まとめアプリ
+          </h1>
+          <p class="text-xs text-slate-500 truncate">
+            3つのグラフ画像をアップロードすると、まとめ表と比較グラフを自動で作成します
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap no-print">
+        <button id="btn-reset-all" type="button" class="px-3.5 py-2 min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition">
+          🧹 リセット
+        </button>
+        <button id="btn-print" type="button" class="px-3.5 py-2 min-h-[42px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">
+          📄 PDF保存
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       メインコンテンツ
+       ========================================================= -->
+  <main class="max-w-6xl mx-auto w-full px-4 sm:px-6 py-5 space-y-6 flex-1">
+
+    <!-- 1. グラフアップロードエリア -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-4 no-print">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+            ① 3つの気体のグラフ画像をアップロード
+          </h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            グラフの黒い点（測定値）を1つずつ読み取り、Y軸の目盛りと斜めの時刻ラベルから温度と時間を計算します。
+          </p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl">
+          <label for="select-interval-sec">時刻がないときの測定間隔:</label>
+          <select id="select-interval-sec" class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <option value="1">1秒</option>
+            <option value="3" selected>3秒</option>
+            <option value="5">5秒</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 3気体のアップロードスロット -->
+      <div id="upload-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- JSで3カード（空気・CO2・メタン）を描画 -->
+      </div>
+    </section>
+
+    <!-- 2. データ未入力時の案内 -->
+    <section id="empty-state-box" class="bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 sm:p-10 text-center space-y-3">
+      <div class="text-4xl">📈</div>
+      <h2 class="text-base sm:text-lg font-extrabold text-slate-800">
+        上の枠に「空気」「二酸化炭素」「メタン」のグラフ画像をアップロードしてください
+      </h2>
+      <p class="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto leading-relaxed">
+        画像をアップロードすると、下に<strong>まとめ表</strong>と<strong>比較グラフ（0分からの全体変化・消灯後3分間の変化・残った温度）</strong>が自動で表示されます。
+      </p>
+    </section>
+
+    <!-- 3. 解析結果まとめエリア（1気体以上データがあるときに表示） -->
+    <div id="results-wrapper" class="hidden space-y-5">
+
+      <!-- 3-1. 3気体サマリーカード（数値のみ・考察テキストなし） -->
+      <section id="summary-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3.5 print-break-avoid">
+        <!-- JSで描画 -->
+      </section>
+
+      <!-- 3-2. 実験結果まとめ表 -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden print-break-avoid">
+        <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm sm:text-base font-extrabold text-slate-900">📋 実験結果まとめ表</h2>
+          <span class="text-xs text-slate-500 font-medium">※1.0℃上昇した瞬間に電球を離し、その瞬間からちょうど3分間の変化を比較</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-100/80 text-slate-700 border-b border-slate-200">
+                <th class="py-3 px-2.5 sm:px-3 font-extrabold whitespace-nowrap">気体の種類</th>
+                <th class="py-3 px-2 font-bold text-center whitespace-nowrap">最初の<br>温度</th>
+                <th class="py-3 px-2 font-bold text-center whitespace-nowrap">1℃上げるのに<br>かかった時間</th>
+                <th class="py-3 px-2 font-bold text-center whitespace-nowrap">消灯時の<br>温度</th>
+                <th class="py-3 px-2 font-bold text-center whitespace-nowrap">消灯3分後の<br>温度</th>
+                <th class="py-3 px-2 font-extrabold text-center whitespace-nowrap bg-slate-200/50">3分間で<br>下がった温度</th>
+                <th class="py-3 px-2.5 font-extrabold text-center whitespace-nowrap bg-emerald-50 text-emerald-900">最初の温度との差<br><span class="text-[10px] font-normal text-emerald-700">（最終 − 最初）</span></th>
+              </tr>
+            </thead>
+            <tbody id="summary-table-body" class="divide-y divide-slate-200 tabular-nums">
+              <!-- JSで描画 -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3-3. グラフ①：0分からの全体の温度変化（加熱〜消灯〜冷却） -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 space-y-3 print-break-avoid">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+              📈 グラフ①：0分からの全体の温度変化（加熱 → 消灯 → 冷却）
+            </h2>
+            <p id="full-chart-subtitle" class="text-xs text-slate-500 mt-0.5">
+              最初の温度を <strong>±0.0℃</strong> にそろえて、0分からの温度変化を重ねて表示しています（★印＝電球を離した時刻）
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <!-- 相対温度 / 実温度 切替 -->
+            <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+              <button type="button" id="btn-mode-relative" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white transition">0.0℃にそろえる</button>
+              <button type="button" id="btn-mode-actual" class="px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-white transition">実際の温度(℃)</button>
+            </div>
+
+            <!-- 1本ずつ表示切替 -->
+            <div class="flex items-center gap-1.5">
+              <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-sky-900 cursor-pointer select-none">
+                <input type="checkbox" class="gas-toggle w-4 h-4 accent-sky-600" data-gas="air" checked>
+                <span>空気</span>
+              </label>
+              <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer select-none">
+                <input type="checkbox" class="gas-toggle w-4 h-4 accent-amber-500" data-gas="co2" checked>
+                <span>CO₂</span>
+              </label>
+              <label class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-900 cursor-pointer select-none">
+                <input type="checkbox" class="gas-toggle w-4 h-4 accent-rose-600" data-gas="ch4" checked>
+                <span>メタン</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="relative w-full bg-slate-50/70 rounded-xl border border-slate-200 p-2 sm:p-3">
+          <svg id="full-timeline-svg" viewBox="0 0 820 340" class="w-full h-auto max-h-[380px] overflow-visible" role="img" aria-label="0分からの全体の温度変化グラフ"></svg>
+          <div id="full-tooltip" class="hidden absolute pointer-events-none z-10 bg-slate-900/95 text-white text-xs rounded-xl px-3 py-2 shadow-lg space-y-1 min-w-[160px]"></div>
+        </div>
+      </section>
+
+      <!-- 3-4. グラフ②（消灯後の比較）＆ グラフ③（棒グラフ比較） -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+        <!-- グラフ②：電球を離したあとの3分間の温度変化（消灯時刻を0:00にそろえて比較） -->
+        <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col print-break-avoid">
+          <div class="mb-3">
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+              📉 グラフ②：電球を離してから3分間の温度変化（0:00〜3:00）
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              最初の温度を <strong>±0.0℃</strong>、電球を離した瞬間を <strong>0:00</strong> にそろえています
+            </p>
+          </div>
+
+          <div class="relative w-full bg-slate-50/70 rounded-xl border border-slate-200 p-2">
+            <svg id="cooling-svg" viewBox="0 0 640 330" class="w-full h-auto overflow-visible" role="img" aria-label="電球を消したあとの温度変化グラフ"></svg>
+            <div id="cooling-tooltip" class="hidden absolute pointer-events-none z-10 bg-slate-900/95 text-white text-xs rounded-xl px-3 py-2 shadow-lg space-y-1 min-w-[155px]"></div>
+          </div>
+        </section>
+
+        <!-- グラフ③：温めた＋1.0℃のうち、消灯後に残った温度と下がった温度 -->
+        <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col justify-between print-break-avoid">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+              📊 グラフ③：温めた温度のうち、3分後に残った温度の割合
+            </h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              消灯時に上がっていた温度のうち、3分後に残っている温度の割合を比較しています
+            </p>
+
+            <div id="bar-comparison-container" class="mt-5 space-y-5">
+              <!-- JSで描画 -->
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- トースト通知エリア -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none no-print"></div>
+
+  <script>
+/**
+ * AkaDakoグラフ画像 解析エンジン
+ * 1) 灰色のグラフ枠を検出
+ * 2) 黒い測定点（●）を1つずつ検出
+ * 3) 水平・垂直グリッド線を検出
+ * 4) Y軸目盛り・X軸時刻ラベルを数字テンプレートで読み取り、
+ *    「等間隔の数列である」という条件で全ラベルをまとめて解読（1枚ずつ読むより頑健）
+ * 5) 各測定点を（経過秒, 温度）に変換
+ */
+const AkaDakoEngine = (function () {
+  'use strict';
+
+  const TMPL_W = 12;
+  const TMPL_H = 16;
+  let templatesCache = null;
+
+  // ---------- 数字テンプレート ----------
+  function makeVec(getInk, bw, bh) {
+    const vec = new Float32Array(TMPL_W * TMPL_H);
+    let mean = 0;
+    for (let ty = 0; ty < TMPL_H; ty++) {
+      for (let tx = 0; tx < TMPL_W; tx++) {
+        // 各セルの平均インク量（エリア平均）
+        const sx0 = (tx / TMPL_W) * bw, sx1 = ((tx + 1) / TMPL_W) * bw;
+        const sy0 = (ty / TMPL_H) * bh, sy1 = ((ty + 1) / TMPL_H) * bh;
+        let s = 0, n = 0;
+        for (let y = Math.floor(sy0); y < Math.max(Math.floor(sy0) + 1, Math.ceil(sy1)); y++) {
+          for (let x = Math.floor(sx0); x < Math.max(Math.floor(sx0) + 1, Math.ceil(sx1)); x++) {
+            s += getInk(Math.min(bw - 1, x), Math.min(bh - 1, y));
+            n++;
+          }
+        }
+        const v = n ? s / n : 0;
+        vec[ty * TMPL_W + tx] = v;
+        mean += v;
+      }
+    }
+    mean /= vec.length;
+    let norm = 0;
+    for (let i = 0; i < vec.length; i++) { vec[i] -= mean; norm += vec[i] * vec[i]; }
+    norm = Math.sqrt(norm) || 1;
+    for (let i = 0; i < vec.length; i++) vec[i] /= norm;
+    return vec;
+  }
+
+  function getTemplates() {
+    if (templatesCache) return templatesCache;
+    const families = [
+      '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif',
+      '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif',
+      'Arial, "Liberation Sans", sans-serif',
+      '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif'
+    ];
+    const weights = [400, 600];
+    const sizes = [44, 11, 15]; // 大きい字＋小さい字を拡大（ぼけ再現）
+    const c = document.createElement('canvas');
+    c.width = 80; c.height = 80;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const small = document.createElement('canvas');
+    small.width = 30; small.height = 30;
+    const sctx = small.getContext('2d', { willReadFrequently: true });
+    const out = [];
+    for (let d = 0; d <= 9; d++) {
+      const variants = [];
+      families.forEach(fam => weights.forEach(wt => sizes.forEach(sz => {
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, 80, 80);
+        if (sz >= 30) {
+          ctx.fillStyle = '#000';
+          ctx.font = `${wt} ${sz}px ${fam}`;
+          ctx.textBaseline = 'top';
+          ctx.fillText(String(d), 14, 10);
+        } else {
+          sctx.fillStyle = '#fff';
+          sctx.fillRect(0, 0, 30, 30);
+          sctx.fillStyle = '#000';
+          sctx.font = `${wt} ${sz}px ${fam}`;
+          sctx.textBaseline = 'top';
+          sctx.fillText(String(d), 8, 6);
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(small, 0, 0, 30, 30, 0, 0, 90, 90);
+        }
+        const id = ctx.getImageData(0, 0, 80, 80).data;
+        let x0 = 80, x1 = -1, y0 = 80, y1 = -1;
+        for (let y = 0; y < 80; y++) for (let x = 0; x < 80; x++) {
+          if (id[(y * 80 + x) * 4] < 160) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+        if (x1 < x0) return;
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        const vec = makeVec((x, y) => 1 - id[((y0 + y) * 80 + (x0 + x)) * 4] / 255, bw, bh);
+        variants.push({ vec, aspect: bw / bh });
+      })));
+      out.push(variants);
+    }
+    templatesCache = out;
+    return out;
+  }
+
+  // ---------- 文字（グリフ）切り出し ----------
+  function lumAt(data, W, x, y) {
+    const i = (y * W + x) * 4;
+    return 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+  }
+
+  function splitWide(data, W, cb, bgLum, thresh, expectAspect) {
+    if (cb.bw <= cb.bh * 0.95) return [cb];
+    const parts = Math.max(2, Math.min(8, Math.round(cb.bw / (cb.bh * expectAspect))));
+    const col = new Float32Array(cb.bw);
+    for (let dx = 0; dx < cb.bw; dx++) {
+      let s = 0;
+      for (let y = cb.y0; y <= cb.y1; y++) {
+        const l = lumAt(data, W, cb.x0 + dx, y);
+        if (l < bgLum - 8) s += bgLum - l;
+      }
+      col[dx] = s;
+    }
+    const cuts = [0];
+    for (let p = 1; p < parts; p++) {
+      const target = Math.round(cb.bw * p / parts);
+      const r = Math.max(2, Math.round(cb.bw / (parts * 2.5)));
+      let best = target, bv = Infinity;
+      for (let dx = Math.max(cuts[cuts.length - 1] + 2, target - r); dx <= Math.min(cb.bw - 2, target + r); dx++) {
+        if (col[dx] < bv) { bv = col[dx]; best = dx; }
+      }
+      cuts.push(best);
+    }
+    cuts.push(cb.bw);
+    const res = [];
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const sx0 = cb.x0 + cuts[i], sx1 = cb.x0 + cuts[i + 1] - 1;
+      let px0 = sx1, px1 = sx0, py0 = cb.y1, py1 = cb.y0;
+      for (let y = cb.y0; y <= cb.y1; y++) for (let x = sx0; x <= sx1; x++) {
+        if (lumAt(data, W, x, y) < thresh) {
+          if (x < px0) px0 = x; if (x > px1) px1 = x; if (y < py0) py0 = y; if (y > py1) py1 = y;
+        }
+      }
+      if (px1 >= px0) res.push({ x0: px0, x1: px1, y0: py0, y1: py1, bw: px1 - px0 + 1, bh: py1 - py0 + 1 });
+    }
+    return res.length ? res : [cb];
+  }
+
+  /** 矩形領域の文字を左から順に切り出す */
+  function extractGlyphs(data, W, H, rx, ry, rw, rh, expectAspect = 0.62) {
+    const x0 = Math.max(0, Math.round(rx)), y0 = Math.max(0, Math.round(ry));
+    const x1 = Math.min(W - 1, Math.round(rx + rw)), y1 = Math.min(H - 1, Math.round(ry + rh));
+    if (x1 <= x0 + 2 || y1 <= y0 + 2) return null;
+    const lums = [];
+    let minL = 255;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const l = lumAt(data, W, x, y);
+      lums.push(l);
+      if (l < minL) minL = l;
+    }
+    lums.sort((a, b) => a - b);
+    const bgLum = lums[Math.floor(lums.length * 0.8)];
+    if (bgLum - minL < 40) return null;
+    const thresh = bgLum - (bgLum - minL) * 0.42;
+    const colInk = new Uint8Array(x1 - x0 + 1);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      if (lumAt(data, W, x, y) < thresh) { colInk[x - x0] = 1; break; }
+    }
+    const raw = [];
+    let start = -1;
+    for (let i = 0; i <= colInk.length; i++) {
+      const has = i < colInk.length && colInk[i];
+      if (has && start < 0) start = i;
+      if (!has && start >= 0) {
+        const cx0 = x0 + start, cx1 = x0 + i - 1;
+        let cy0 = y1, cy1 = y0;
+        for (let y = y0; y <= y1; y++) for (let x = cx0; x <= cx1; x++) {
+          if (lumAt(data, W, x, y) < thresh) { if (y < cy0) cy0 = y; if (y > cy1) cy1 = y; }
+        }
+        if (cy1 >= cy0) raw.push({ x0: cx0, x1: cx1, y0: cy0, y1: cy1, bw: cx1 - cx0 + 1, bh: cy1 - cy0 + 1 });
+        start = -1;
+      }
+    }
+    if (!raw.length) return null;
+    const glyphs = [];
+    raw.forEach(cb => splitWide(data, W, cb, bgLum, thresh, expectAspect).forEach(p => glyphs.push(p)));
+    const maxH = Math.max(...glyphs.map(g => g.bh));
+    return { glyphs, maxH, bgLum, minL };
+  }
+
+  /** 1文字の0〜9それぞれへの一致度（NCC）を返す */
+  function digitScores(data, W, cb, bgLum, minL) {
+    const T = getTemplates();
+    const span = Math.max(20, bgLum - minL);
+    const vec = makeVec((x, y) => {
+      const l = lumAt(data, W, cb.x0 + x, cb.y0 + y);
+      return Math.max(0, Math.min(1, (bgLum - l) / span));
+    }, cb.bw, cb.bh);
+    const aspect = cb.bw / Math.max(1, cb.bh);
+    const sc = new Float32Array(10);
+    for (let d = 0; d <= 9; d++) {
+      let best = -2;
+      T[d].forEach(v => {
+        let dot = 0;
+        for (let i = 0; i < vec.length; i++) dot += vec[i] * v.vec[i];
+        const s = dot - Math.abs(aspect - v.aspect) * 0.35;
+        if (s > best) best = s;
+      });
+      sc[d] = best;
+    }
+    return sc;
+  }
+
+  /** 文字列の並び（数字 d・小数点 .）にトークン化 */
+  function tokenize(data, W, ex) {
+    const { glyphs, maxH, bgLum, minL } = ex;
+    const maxBottom = Math.max(...glyphs.map(g => g.y1));
+    const toks = [];
+    glyphs.forEach(g => {
+      const isDot = g.bh <= maxH * 0.4 && g.bw <= maxH * 0.45 && g.y0 >= maxBottom - maxH * 0.5;
+      if (isDot) { toks.push({ t: '.', g }); return; }
+      if (g.bh < maxH * 0.6) return;
+      toks.push({ t: 'd', g, s: digitScores(data, W, g, bgLum, minL) });
+    });
+    return toks;
+  }
+
+  function argmax(arr) {
+    let b = 0;
+    for (let i = 1; i < arr.length; i++) if (arr[i] > arr[b]) b = i;
+    return b;
+  }
+
+  /** 数字スコア列 digs と文字列 str（数字のみ）の一致度 */
+  function scoreDigits(digs, str) {
+    if (digs.length !== str.length) return -0.6 * Math.max(1, Math.abs(digs.length - str.length));
+    let s = 0;
+    for (let i = 0; i < str.length; i++) s += digs[i][str.charCodeAt(i) - 48];
+    return s;
+  }
+
+  // ---------- 本体 ----------
+  function analyze(img, opts = {}) {
+    const warnings = [];
+    const maxW = 2400;
+    const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+    const W = Math.round(img.naturalWidth * scale);
+    const H = Math.round(img.naturalHeight * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+
+    const N = W * H;
+    const lum = new Uint8Array(N);
+    const chroma = new Uint8Array(N);
+    for (let p = 0, i = 0; p < N; p++, i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      lum[p] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      chroma[p] = Math.max(r, g, b) - Math.min(r, g, b);
+    }
+    const L = (x, y) => lum[y * W + x];
+
+    // (1) グラフ背景の灰色を推定（中央付近の無彩色の最頻値）
+    const hist = new Uint32Array(256);
+    for (let y = Math.round(H * 0.3); y < Math.round(H * 0.75); y += 2) {
+      for (let x = Math.round(W * 0.25); x < Math.round(W * 0.75); x += 2) {
+        const p = y * W + x;
+        if (chroma[p] <= 4 && lum[p] >= 200 && lum[p] <= 250) hist[lum[p]]++;
+      }
+    }
+    const bgLum = argmax(hist);
+    const isPlotish = p => chroma[p] <= 8 && lum[p] <= bgLum + 3 && lum[p] >= bgLum - 35;
+
+    // 短い途切れ（軸線・点など）は許して、最も長い連続区間を返す
+    function longestRun(n, test, maxGap = 6) {
+      const ok = new Uint8Array(n);
+      for (let i = 0; i < n; i++) ok[i] = test(i) ? 1 : 0;
+      let best = [0, -1], s = -1, lastOk = -1;
+      for (let i = 0; i <= n; i++) {
+        const v = i < n && ok[i];
+        if (v) {
+          if (s < 0 || i - lastOk - 1 > maxGap) {
+            if (s >= 0 && lastOk - s > best[1] - best[0]) best = [s, lastOk];
+            s = i;
+          }
+          lastOk = i;
+        }
+      }
+      if (s >= 0 && lastOk - s > best[1] - best[0]) best = [s, lastOk];
+      return best;
+    }
+    const xs0 = Math.round(W * 0.15), xs1 = Math.round(W * 0.85);
+    const [boxT, boxB] = longestRun(H, y => {
+      let c = 0, n = 0;
+      for (let x = xs0; x < xs1; x += 3) { n++; if (isPlotish(y * W + x)) c++; }
+      return c / n > 0.6;
+    });
+    const [boxL, boxR] = longestRun(W, x => {
+      let c = 0, n = 0;
+      for (let y = boxT; y <= boxB; y += 3) { n++; if (isPlotish(y * W + x)) c++; }
+      return c / n > 0.6;
+    });
+    if (boxB - boxT < 80 || boxR - boxL < 150) throw new Error('グラフの灰色の枠が見つかりません');
+
+    // (2) 水平グリッド線（背景より少し暗い横線）
+    const gridLo = bgLum - 40, gridHi = bgLum - 6;
+    const isGrid = p => chroma[p] <= 10 && lum[p] >= gridLo && lum[p] <= gridHi;
+    const hx0 = Math.round(boxL + (boxR - boxL) * 0.1), hx1 = Math.round(boxR - (boxR - boxL) * 0.03);
+    const rowsFrac = [];
+    for (let y = boxT; y <= boxB; y++) {
+      let c = 0, n = 0;
+      for (let x = hx0; x <= hx1; x += 2) { n++; if (isGrid(y * W + x)) c++; }
+      rowsFrac.push(c / n);
+    }
+    function groupLines(fracs, offset, thr) {
+      const lines = [];
+      let cur = null;
+      fracs.forEach((f, i) => {
+        if (f >= thr) {
+          if (cur && i - cur.last <= 1) { cur.sw += f; cur.sp += f * (i + offset); cur.last = i; }
+          else { cur = { sw: f, sp: f * (i + offset), last: i }; lines.push(cur); }
+        }
+      });
+      return lines.map(l => l.sp / l.sw);
+    }
+    let hLines = groupLines(rowsFrac, boxT, 0.45);
+    // 等間隔性でフィルタ
+    function regularize(lines) {
+      if (lines.length < 3) return { lines, a: lines[0], b: lines.length > 1 ? lines[1] - lines[0] : 1, idx: lines.map((_, i) => i) };
+      const diffs = [];
+      for (let i = 1; i < lines.length; i++) diffs.push(lines[i] - lines[i - 1]);
+      const sorted = diffs.slice().sort((a, b) => a - b);
+      // 最小付近の最頻間隔（欠けた線があっても倍数になる）
+      const base = sorted[Math.floor(sorted.length * 0.3)];
+      const keep = [lines[0]];
+      lines.slice(1).forEach(v => {
+        const k = Math.round((v - keep[0]) / base);
+        if (k >= 1 && Math.abs(v - keep[0] - k * base) <= Math.max(2, base * 0.12)) keep.push(v);
+      });
+      const idx = keep.map(v => Math.round((v - keep[0]) / base));
+      // 最小二乗 v = a + b*idx
+      const n = keep.length;
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      keep.forEach((v, i) => { sx += idx[i]; sy += v; sxx += idx[i] * idx[i]; sxy += idx[i] * v; });
+      const den = n * sxx - sx * sx;
+      const b = den ? (n * sxy - sx * sy) / den : base;
+      const a = (sy - b * sx) / n;
+      return { lines: keep, a, b, idx };
+    }
+    const hReg = regularize(hLines);
+    if (hReg.lines.length < 2) throw new Error('横のグリッド線が見つかりません');
+    const plotT = hReg.lines[0];
+    const plotB = hReg.lines[hReg.lines.length - 1];
+
+    // (3) 垂直グリッド線・Y軸線
+    const colsFrac = [];
+    const vy0 = Math.round(plotT + 3), vy1 = Math.round(plotB - 3);
+    for (let x = boxL; x <= boxR; x++) {
+      let c = 0, n = 0;
+      for (let y = vy0; y <= vy1; y += 2) {
+        n++;
+        const p = y * W + x;
+        if (chroma[p] <= 10 && lum[p] <= gridHi && lum[p] >= 90) c++;
+      }
+      colsFrac.push(c / n);
+    }
+    let vLines = groupLines(colsFrac, boxL, 0.45);
+    const axisX = vLines.length ? vLines[0] : boxL + (boxR - boxL) * 0.05;
+
+    // (4) 測定点（●）の検出：線の太さ＋2 の正方形がすべて黒い場所＝点の中心部
+    const darkT = Math.min(110, bgLum * 0.47);
+    const dx0 = Math.max(0, Math.floor(axisX - 8)), dx1 = Math.min(W - 1, Math.ceil(boxR));
+    const dy0 = Math.max(0, Math.floor(plotT - 14)), dy1 = Math.min(H - 1, Math.ceil(plotB + 14));
+    const bw = dx1 - dx0 + 1, bh = dy1 - dy0 + 1;
+    const dark = new Uint8Array(bw * bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const p = (y + dy0) * W + (x + dx0);
+      dark[y * bw + x] = (lum[p] < darkT && chroma[p] < 45) ? 1 : 0;
+    }
+    // 線の太さ：各列の短い黒ランの中央値
+    const runs = [];
+    for (let x = 0; x < bw; x += 3) {
+      let r = 0;
+      for (let y = 0; y <= bh; y++) {
+        const v = y < bh ? dark[y * bw + x] : 0;
+        if (v) r++;
+        else { if (r > 0 && r <= 12) runs.push(r); r = 0; }
+      }
+    }
+    runs.sort((a, b) => a - b);
+    const lineThick = runs.length ? runs[Math.floor(runs.length * 0.35)] : 3;
+    // 積分画像
+    const II = new Uint32Array((bw + 1) * (bh + 1));
+    for (let y = 1; y <= bh; y++) {
+      let rs = 0;
+      for (let x = 1; x <= bw; x++) {
+        rs += dark[(y - 1) * bw + (x - 1)];
+        II[y * (bw + 1) + x] = II[(y - 1) * (bw + 1) + x] + rs;
+      }
+    }
+    const boxSum = (x0, y0, k) => II[(y0 + k) * (bw + 1) + (x0 + k)] - II[y0 * (bw + 1) + (x0 + k)] - II[(y0 + k) * (bw + 1) + x0] + II[y0 * (bw + 1) + x0];
+
+    function detectDots(k) {
+      const core = new Uint8Array(bw * bh);
+      for (let y = 0; y + k <= bh; y++) for (let x = 0; x + k <= bw; x++) {
+        if (boxSum(x, y, k) === k * k) core[(y + (k >> 1)) * bw + (x + (k >> 1))] = 1;
+      }
+      const seen = new Uint8Array(bw * bh);
+      const comps = [];
+      const stack = [];
+      for (let p = 0; p < bw * bh; p++) {
+        if (!core[p] || seen[p]) continue;
+        let sx = 0, sy = 0, n = 0;
+        stack.push(p); seen[p] = 1;
+        while (stack.length) {
+          const q = stack.pop();
+          const qx = q % bw, qy = (q / bw) | 0;
+          sx += qx; sy += qy; n++;
+          const nb = [q - 1, q + 1, q - bw, q + bw];
+          for (const r of nb) {
+            if (r < 0 || r >= bw * bh || seen[r] || !core[r]) continue;
+            if (Math.abs((r % bw) - qx) > 1) continue;
+            seen[r] = 1; stack.push(r);
+          }
+        }
+        comps.push({ x: sx / n + dx0, y: sy / n + dy0, n });
+      }
+      return comps;
+    }
+    // 窓サイズ k を変えて試し、独立した点が最も多く見つかる k を採用
+    const inPlot = d => d.x >= axisX - 6 && d.x <= boxR && d.y >= plotT - 12 && d.y <= plotB + 12;
+    // 点は横方向にほぼ等間隔に並ぶ → 間隔のばらつき（変動係数）が最小の k を採用
+    let dotK = 0, dots = [], bestCv = Infinity;
+    const kMax = Math.max(7, Math.round(lineThick * 2.5));
+    for (let k = 3; k <= kMax; k++) {
+      const c = detectDots(k).filter(inPlot).sort((a, b) => a.x - b.x);
+      if (c.length < 10) continue;
+      const df = [];
+      for (let i = 1; i < c.length; i++) df.push(c[i].x - c[i - 1].x);
+      const mean = df.reduce((a, b) => a + b, 0) / df.length;
+      const sd = Math.sqrt(df.reduce((a, b) => a + (b - mean) * (b - mean), 0) / df.length);
+      const cv = sd / Math.max(0.1, mean);
+      if (mean >= 3 && cv < bestCv) { bestCv = cv; dots = c; dotK = k; }
+    }
+    if (bestCv > 0.25) dots = []; // 等間隔に並ばない＝点ではない
+    // 近すぎる成分をまとめる
+    const merged = [];
+    dots.forEach(d => {
+      const m = merged.find(o => Math.hypot(o.x - d.x, o.y - d.y) < 3);
+      if (m) { const t = m.n + d.n; m.x = (m.x * m.n + d.x * d.n) / t; m.y = (m.y * m.n + d.y * d.n) / t; m.n = t; }
+      else merged.push({ ...d });
+    });
+    dots = merged.filter(d => d.x >= axisX - 6 && d.x <= boxR && d.y >= plotT - 12 && d.y <= plotB + 12);
+    dots.sort((a, b) => a.x - b.x);
+    let usedDots = true;
+    if (dots.length < 8) {
+      // 点が見つからない場合：折れ線を一定間隔で追跡
+      usedDots = false;
+      warnings.push('測定点（●）を検出できなかったため、折れ線をなぞって読み取りました');
+      dots = [];
+      for (let x = Math.ceil(axisX); x <= boxR; x += 3) {
+        const ys = [];
+        for (let y = dy0; y <= dy1; y++) if (dark[(y - dy0) * bw + (x - dx0)]) ys.push(y);
+        if (ys.length) dots.push({ x, y: ys[Math.floor(ys.length / 2)], n: 1 });
+      }
+      if (dots.length < 8) throw new Error('グラフの折れ線が見つかりません');
+    }
+
+    // (5) Y軸目盛りの読み取り＋一括解読
+    const gapY = hReg.b;
+    const labelRx = boxL + 2;
+    const labelRw = Math.max(16, axisX - boxL - 5);
+    const yLabels = [];
+    hReg.lines.forEach((gy, i) => {
+      const half = Math.max(7, Math.min(22, gapY * 0.45));
+      const ex = extractGlyphs(data, W, H, labelRx, gy - half, labelRw, half * 2);
+      if (!ex || ex.maxH < 5) return;
+      const toks = tokenize(data, W, ex);
+      const digs = toks.filter(t => t.t === 'd').map(t => t.s);
+      const dotPos = toks.findIndex(t => t.t === '.');
+      const decimals = dotPos >= 0 ? toks.slice(dotPos + 1).filter(t => t.t === 'd').length : 0;
+      if (digs.length >= 2) yLabels.push({ idx: hReg.idx[i], y: gy, digs, decimals });
+    });
+
+    const decimalsMode = (() => {
+      const c = {};
+      yLabels.forEach(l => { if (l.decimals > 0) c[l.decimals] = (c[l.decimals] || 0) + 1; });
+      const e = Object.entries(c).sort((a, b) => b[1] - a[1]);
+      return e.length ? Number(e[0][0]) : 1;
+    })();
+
+    const tempAtY = (y, topVal, step) => topVal - step * (y - hReg.a) / gapY;
+    let yCal = null;
+    if (yLabels.length >= 2) {
+      const steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5];
+      const unit = Math.pow(10, -decimalsMode);
+      const cands = [];
+      steps.forEach(step => {
+        if (step < unit - 1e-9) return;
+        for (let k = 0; k <= Math.round(80 / unit); k++) {
+          const top = k * unit; // index0 の線の値
+          let s = 0;
+          for (const lab of yLabels) {
+            const v = top - lab.idx * step;
+            if (v < 0) { s -= 2; continue; }
+            s += scoreDigits(lab.digs, v.toFixed(decimalsMode).replace('.', ''));
+          }
+          cands.push({ top, step, s });
+        }
+      });
+      cands.sort((a, b) => b.s - a.s);
+      // 上位候補をヘッダー値と0.1刻みの整合性で再評価
+      const top = cands.slice(0, 60).map(c => {
+        let bonus = 0;
+        const temps = dots.map(d => tempAtY(d.y, c.top, c.step));
+        const q = temps.map(t => Math.abs(t * 10 - Math.round(t * 10)) / 10);
+        q.sort((a, b) => a - b);
+        const medQ = q[Math.floor(q.length / 2)];
+        bonus -= medQ * 40; // 0.1刻みに乗らない候補は減点
+        return { ...c, total: c.s + bonus, medQ };
+      }).sort((a, b) => b.total - a.total);
+      const best = top[0];
+      // 一致率（読み取った数字が解読結果と一致した割合）
+      let hit = 0, tot = 0;
+      yLabels.forEach(lab => {
+        const str = (best.top - lab.idx * best.step).toFixed(decimalsMode).replace('.', '');
+        if (str.length !== lab.digs.length) { tot += str.length; return; }
+        for (let i = 0; i < str.length; i++) { tot++; if (argmax(lab.digs[i]) === str.charCodeAt(i) - 48) hit++; }
+      });
+      yCal = { topVal: best.top, step: best.step, decimals: decimalsMode, matchRate: tot ? hit / tot : 0 };
+      if (yCal.matchRate < 0.5) warnings.push('Y軸の目盛りの読み取りに自信がありません。目盛りの値を確認してください');
+    } else {
+      warnings.push('Y軸の目盛りを読み取れませんでした。目盛りの値を入力してください');
+    }
+
+    // (6) X軸の時刻ラベル（斜め文字）を回転補正して読み取り＋一括解読
+    const vReg = regularize(vLines.filter(x => x > axisX - 3));
+    let xCal = null;
+    const firstDot = dots[0], lastDot = dots[dots.length - 1];
+    if (vReg.lines.length >= 4 && vReg.b > 6) {
+      const S = 3; // 拡大率
+      const sp = vReg.b;
+      const nLab = Math.round((lastDot.x - vReg.a) / sp) + 1;
+      const patchW = Math.round(sp * 4.6 * S + 20);
+      const patchH = Math.round(sp * 2.2 * S);
+      const pc = document.createElement('canvas');
+      pc.width = patchW; pc.height = patchH;
+      const pctx = pc.getContext('2d', { willReadFrequently: true });
+      const bgFill = `rgb(${bgLum},${bgLum},${bgLum})`;
+
+      const readLabel = (ax, deg, off) => {
+        pctx.setTransform(1, 0, 0, 1, 0, 0);
+        pctx.fillStyle = bgFill;
+        pctx.fillRect(0, 0, patchW, patchH);
+        pctx.imageSmoothingEnabled = true;
+        pctx.translate(patchW - 6 * S, patchH / 2);
+        pctx.scale(S, S);
+        pctx.rotate(deg * Math.PI / 180);
+        pctx.drawImage(canvas, -(ax + off.dx), -(plotB + off.dy));
+        pctx.setTransform(1, 0, 0, 1, 0, 0);
+        const d = pctx.getImageData(0, 0, patchW, patchH).data;
+        // 行ごとのインク量 → 中央に最も近い文字帯
+        const rowInk = new Float32Array(patchH);
+        for (let y = 0; y < patchH; y++) {
+          let s = 0;
+          for (let x = 0; x < patchW; x += 2) { const l = lumAt(d, patchW, x, y); if (l < bgLum - 45) s++; }
+          rowInk[y] = s;
+        }
+        const bands = [];
+        let st = -1;
+        for (let y = 0; y <= patchH; y++) {
+          const ink = y < patchH && rowInk[y] >= 2;
+          if (ink && st < 0) st = y;
+          if (!ink && st >= 0) { bands.push([st, y - 1]); st = -1; }
+        }
+        if (!bands.length) return null;
+        const mid = patchH / 2;
+        bands.sort((a, b) => Math.abs((a[0] + a[1]) / 2 - mid) - Math.abs((b[0] + b[1]) / 2 - mid));
+        const [b0, b1] = bands[0];
+        const bh = b1 - b0 + 1;
+        if (bh < 4 * S || bh > 18 * S) return null;
+        const ex = extractGlyphs(d, patchW, patchH, 0, b0 - 1, patchW - 1, bh + 2, 0.6);
+        if (!ex) return null;
+        const g = ex.glyphs.filter(c => c.bh >= ex.maxH * 0.3);
+        // 右端から8文字（HH:MM:SS）を取る。コロンは幅の狭い文字
+        const isColon = c => c.bw <= ex.maxH * 0.32;
+        let digitsBoxes = null;
+        if (g.length >= 8) {
+          const t8 = g.slice(-8);
+          if (isColon(t8[2]) && isColon(t8[5]) && [0, 1, 3, 4, 6, 7].every(i => !isColon(t8[i]))) {
+            digitsBoxes = [t8[0], t8[1], t8[3], t8[4], t8[6], t8[7]];
+          }
+        }
+        if (!digitsBoxes) {
+          const dg = g.filter(c => !isColon(c) && c.bh >= ex.maxH * 0.7);
+          if (dg.length >= 6) digitsBoxes = dg.slice(-6);
+        }
+        if (!digitsBoxes) return null;
+        const sc = digitsBoxes.map(c => digitScores(d, patchW, c, ex.bgLum, ex.minL));
+        const conf = sc.reduce((s, v) => s + Math.max(...v), 0) / 6;
+        return { sc, conf };
+      };
+
+      // 角度・位置の最適値を数個のラベルで探索
+      const probeIdx = [0, 1, 2, Math.floor(nLab / 3), Math.floor(nLab / 2), Math.floor(nLab * 2 / 3), nLab - 2, nLab - 1]
+        .filter((v, i, a) => v >= 0 && v < nLab && a.indexOf(v) === i);
+      let bestCfg = null;
+      for (const deg of [70, 66, 74, 62, 78]) {
+        for (const dy of [10, 14, 6, 18]) {
+          for (const dx of [0, 3, -3]) {
+            const off = { dx, dy: dy * (sp / 21) };
+            let ok = 0, cs = 0;
+            probeIdx.forEach(i => {
+              const r = readLabel(vReg.a + i * sp, deg, off);
+              if (r) { ok++; cs += r.conf; }
+            });
+            const score = ok + cs;
+            if (!bestCfg || score > bestCfg.score) bestCfg = { deg, off, score, ok };
+          }
+        }
+        if (bestCfg && bestCfg.ok === probeIdx.length && bestCfg.score / probeIdx.length > 1.6) break;
+      }
+
+      const readings = [];
+      if (bestCfg && bestCfg.ok >= 2) {
+        for (let i = 0; i < nLab; i++) {
+          const r = readLabel(vReg.a + i * sp, bestCfg.deg, bestCfg.off);
+          if (r) readings.push({ i, sc: r.sc });
+        }
+      }
+
+      if (readings.length >= 3) {
+        // 時(HH)の多数決
+        let bestH = 0, bestHS = -Infinity;
+        for (let h = 0; h < 24; h++) {
+          const s = readings.reduce((acc, r) => acc + r.sc[0][Math.floor(h / 10)] + r.sc[1][h % 10], 0);
+          if (s > bestHS) { bestHS = s; bestH = h; }
+        }
+        // 探索用に最大30個のラベルを使う
+        const sub = readings.length > 30
+          ? Array.from({ length: 30 }, (_, k) => readings[Math.round(k * (readings.length - 1) / 29)])
+          : readings;
+        const scoreT = (t0, delta, set) => {
+          let s = 0;
+          for (const r of set) {
+            let t = t0 + r.i * delta;
+            t = ((t % 86400) + 86400) % 86400;
+            const hh = Math.floor(t / 3600), mm = Math.floor(t / 60) % 60, ss = t % 60;
+            s += r.sc[0][Math.floor(hh / 10)] + r.sc[1][hh % 10] + r.sc[2][Math.floor(mm / 10)] + r.sc[3][mm % 10] + r.sc[4][Math.floor(ss / 10)] + r.sc[5][ss % 10];
+          }
+          return s;
+        };
+        let best = null;
+        const tStart = bestH * 3600 - 3600;
+        for (let delta = 1; delta <= 60; delta++) {
+          for (let t0 = tStart; t0 < tStart + 7200; t0++) {
+            const s = scoreT(t0, delta, sub);
+            if (!best || s > best.s) best = { t0, delta, s };
+          }
+        }
+        best.t0 = ((best.t0 % 86400) + 86400) % 86400;
+        let hit = 0, tot = 0;
+        readings.forEach(r => {
+          const t = (best.t0 + r.i * best.delta) % 86400;
+          const str = String(Math.floor(t / 3600)).padStart(2, '0') + String(Math.floor(t / 60) % 60).padStart(2, '0') + String(t % 60).padStart(2, '0');
+          for (let k = 0; k < 6; k++) { tot++; if (argmax(r.sc[k]) === str.charCodeAt(k) - 48) hit++; }
+        });
+        xCal = {
+          leftClock: best.t0,
+          rightClock: best.t0 + (nLab - 1) * best.delta,
+          labelDelta: best.delta,
+          matchRate: hit / tot,
+          nRead: readings.length
+        };
+        if (xCal.matchRate < 0.5) warnings.push('時刻ラベルの読み取りに自信がありません。左端と右端の時刻を確認してください');
+      }
+      var geomX = { leftPx: vReg.a, rightPx: vReg.a + (nLab - 1) * sp };
+    }
+    if (!xCal) {
+      warnings.push('時刻ラベルを読み取れませんでした。左端と右端の時刻を入力してください');
+    }
+
+    if (yCal) {
+      const lastGridIdx = hReg.idx[hReg.idx.length - 1];
+      yCal.botVal = Math.round((yCal.topVal - lastGridIdx * yCal.step) * 1000) / 1000;
+    }
+
+    return {
+      canvas,
+      box: { L: boxL, R: boxR, T: boxT, B: boxB },
+      dots,
+      geomX: geomX || { leftPx: firstDot.x, rightPx: lastDot.x },
+      geomY: { topPx: plotT, botPx: plotB },
+      yCal,
+      xCal,
+      warnings
+    };
+  }
+
+  return { analyze };
+})();
+
+(function () {
+  'use strict';
+
+  const COOL_COMPARE_SEC = 180; // 消灯からちょうど3分間
+
+  const GAS_META = [
+    {
+      id: 'air', name: '空気', shortName: '空気',
+      color: '#0ea5e9', strokeDash: '6,4',
+      badgeBg: 'bg-sky-500', textClass: 'text-sky-600',
+      borderClass: 'border-sky-300', softBg: 'bg-sky-50/40'
+    },
+    {
+      id: 'co2', name: '二酸化炭素（CO₂）', shortName: 'CO₂',
+      color: '#f59e0b', strokeDash: '',
+      badgeBg: 'bg-amber-500', textClass: 'text-amber-600',
+      borderClass: 'border-amber-300', softBg: 'bg-amber-50/40'
+    },
+    {
+      id: 'ch4', name: 'メタン（CH₄）', shortName: 'メタン',
+      color: '#e11d48', strokeDash: '',
+      badgeBg: 'bg-rose-600', textClass: 'text-rose-600',
+      borderClass: 'border-rose-300', softBg: 'bg-rose-50/40'
+    }
+  ];
+
+  const state = {
+    gases: { air: null, co2: null, ch4: null },
+    visible: { air: true, co2: true, ch4: true },
+    fullChartMode: 'relative',
+    intervalSec: 3
+  };
+
+  // ---------- フォーマット＆ユーティリティ ----------
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatSigned(val) {
+    const v = Math.round((Number(val) || 0) * 10) / 10;
+    if (Math.abs(v) < 0.05) return '±0.0';
+    return (v > 0 ? '+' : '') + v.toFixed(1);
+  }
+
+  function formatDurationJP(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m > 0 ? `${m}分${String(r).padStart(2, '0')}秒` : `${r}秒`;
+  }
+
+  function formatClock(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  function formatHMS(sec) {
+    const s = ((Math.round(Number(sec) || 0) % 86400) + 86400) % 86400;
+    const hh = Math.floor(s / 3600);
+    const mm = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+  }
+
+  function parseHMS(str) {
+    const parts = String(str || '').trim().split(':').map(p => Number(p));
+    if (parts.some(n => isNaN(n) || n < 0)) return null;
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return null;
+  }
+
+  function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const el = document.createElement('div');
+    el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold text-white ${
+      type === 'warn' ? 'bg-amber-600' : 'bg-slate-900'
+    }`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s ease';
+      setTimeout(() => el.remove(), 260);
+    }, 2500);
+  }
+
+  function tempAt(series, tSec) {
+    if (!series || !series.length) return 0;
+    if (tSec <= series[0].tSec) return series[0].temp;
+    const last = series[series.length - 1];
+    if (tSec >= last.tSec) return last.temp;
+    for (let i = 1; i < series.length; i++) {
+      if (series[i].tSec >= tSec) {
+        const a = series[i - 1], b = series[i];
+        const span = b.tSec - a.tSec;
+        if (span <= 0) return b.temp;
+        const r = (tSec - a.tSec) / span;
+        return a.temp + (b.temp - a.temp) * r;
+      }
+    }
+    return last.temp;
+  }
+
+  function drawPreview(gas) {
+    if (!gas.geo || !gas.geo.canvas) return;
+    const { canvas: src, box, dots, geomX, geomY } = gas.geo;
+    const padX = Math.round((box.R - box.L) * 0.04);
+    const padY = Math.round((box.B - box.T) * 0.06);
+    const sx = Math.max(0, Math.floor(box.L - padX));
+    const sy = Math.max(0, Math.floor(box.T - padY));
+    const sw = Math.min(src.width - sx, Math.ceil((box.R - box.L) + padX * 2));
+    const sh = Math.min(src.height - sy, Math.ceil((box.B - box.T) + padY * 2));
+
+    const out = document.createElement('canvas');
+    const outW = 640;
+    const outH = Math.max(180, Math.round(outW * (sh / Math.max(1, sw))));
+    out.width = outW;
+    out.height = outH;
+    const ctx = out.getContext('2d');
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, outW, outH);
+
+    const mx = x => ((x - sx) / sw) * outW;
+    const my = y => ((y - sy) / sh) * outH;
+
+    // 検出した目盛り・時刻枠（緑点線）
+    ctx.save();
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(mx(geomX.leftPx), my(geomY.topPx));
+    ctx.lineTo(mx(geomX.rightPx), my(geomY.topPx));
+    ctx.lineTo(mx(geomX.rightPx), my(geomY.botPx));
+    ctx.lineTo(mx(geomX.leftPx), my(geomY.botPx));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+
+    // 読み取った折れ線
+    if (dots.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = gas.meta.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      dots.forEach((d, i) => {
+        if (i === 0) ctx.moveTo(mx(d.x), my(d.y));
+        else ctx.lineTo(mx(d.x), my(d.y));
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 最初・消灯・3分後のマーカー
+    const mt = gas.metrics;
+    const mark = (dot, label, bg) => {
+      if (!dot) return;
+      const x = mx(dot.x), y = my(dot.y);
+      ctx.save();
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '700 12px "Noto Sans JP", sans-serif';
+      const tw = ctx.measureText(label).width + 10;
+      const bx = Math.max(4, Math.min(outW - tw - 4, x - tw / 2));
+      const by = Math.max(4, y - 26);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + tw / 2, by + 9.5);
+      ctx.restore();
+    };
+    mark(dots[0], `最初 ${mt.startTemp.toFixed(1)}℃`, '#334155');
+    mark(dots[mt.iHeat], `★消灯 ${formatClock(mt.heatSec)}`, gas.meta.color);
+    mark(dots[mt.i3], `3分後 ${mt.finalTemp.toFixed(1)}℃`, '#059669');
+
+    gas.previewDataUrl = out.toDataURL('image/png');
+  }
+
+  function recompute(gas) {
+    if (!gas) return;
+    if (gas.geo) {
+      const { dots, geomX, geomY, cal } = gas.geo;
+      const spanY = Math.max(1, geomY.botPx - geomY.topPx);
+      const spanX = Math.max(1, geomX.rightPx - geomX.leftPx);
+      let clockSpan = cal.rightClock - cal.leftClock;
+      if (clockSpan < 0) clockSpan += 86400;
+      if (clockSpan === 0) clockSpan = Math.max(60, (dots.length - 1) * (state.intervalSec || 3));
+      const clockAt = x => cal.leftClock + ((x - geomX.leftPx) / spanX) * clockSpan;
+      const t0 = dots.length ? clockAt(dots[0].x) : cal.leftClock;
+
+      gas.series = dots.map(d => {
+        const tempRaw = cal.topVal - ((d.y - geomY.topPx) / spanY) * (cal.topVal - cal.botVal);
+        return {
+          tSec: Math.round(Math.max(0, clockAt(d.x) - t0) * 10) / 10,
+          temp: Math.round(tempRaw * 10) / 10
+        };
+      });
+    }
+
+    const s = gas.series || [];
+    const notes = [];
+    if (s.length < 2) {
+      gas.metrics = {
+        startTemp: 0, peakTemp: 0, finalTemp: 0, heatSec: 0,
+        iHeat: 0, i3: 0, dropTemp: 0, diffFromStart: 0, remainRatio: 0, enough: false, notes
+      };
+      return;
+    }
+
+    const startTemp = s[0].temp;
+    const targetTemp = Math.round((startTemp + 1.0) * 10) / 10;
+    let iHeat = s.findIndex(p => p.temp >= targetTemp - 1e-6);
+    if (iHeat < 0) {
+      let maxT = -Infinity;
+      iHeat = 0;
+      s.forEach((p, i) => { if (p.temp > maxT) { maxT = p.temp; iHeat = i; } });
+      notes.push('＋1.0℃に達していないため、最高温度の時刻を消灯時としました');
+    }
+
+    const heatSec = s[iHeat].tSec;
+    const peakTemp = s[iHeat].temp;
+    const lastSec = s[s.length - 1].tSec;
+    const target3Sec = heatSec + COOL_COMPARE_SEC;
+    const enough = lastSec >= target3Sec - 5;
+    if (!enough) {
+      notes.push('消灯後の記録が3分未満のため、最終測定点の温度を表示しています');
+    }
+
+    const refSec = enough ? target3Sec : lastSec;
+    let i3 = s.length - 1;
+    let bestDiff = Infinity;
+    for (let i = iHeat; i < s.length; i++) {
+      const df = Math.abs(s[i].tSec - refSec);
+      if (df < bestDiff) { bestDiff = df; i3 = i; }
+    }
+
+    const finalTemp = enough
+      ? Math.round(tempAt(s, target3Sec) * 10) / 10
+      : s[s.length - 1].temp;
+    const dropTemp = Math.round((finalTemp - peakTemp) * 10) / 10;
+    const diffFromStart = Math.round((finalTemp - startTemp) * 10) / 10;
+    const rise = peakTemp - startTemp;
+    const remainRatio = rise > 0.01
+      ? Math.max(0, Math.min(100, Math.round((diffFromStart / rise) * 100)))
+      : 0;
+
+    gas.metrics = {
+      startTemp, peakTemp, finalTemp, heatSec,
+      iHeat, i3, dropTemp, diffFromStart, remainRatio, enough, notes
+    };
+
+    if (gas.geo) drawPreview(gas);
+  }
+
+  function getGasMetrics(gas) {
+    return gas.metrics;
+  }
+
+  // ---------- ファイル読み込み（画像専用） ----------
+  function handleFileForGas(file, meta) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { showToast('グラフ画像（PNG/JPG）を選択してください', 'warn'); return; }
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        setTimeout(() => {
+          try {
+            const r = AkaDakoEngine.analyze(img);
+            const cal = {
+              topVal: r.yCal ? r.yCal.topVal : 25.0,
+              botVal: r.yCal ? r.yCal.botVal : 24.0,
+              leftClock: r.xCal ? r.xCal.leftClock : 0,
+              rightClock: r.xCal ? r.xCal.rightClock : Math.max(60, (r.dots.length - 1) * (state.intervalSec || 3))
+            };
+            const gas = {
+              meta, sourceType: 'image', fileName: file.name,
+              geo: { canvas: r.canvas, box: r.box, dots: r.dots, geomX: r.geomX, geomY: r.geomY, cal },
+              warnings: r.warnings
+            };
+            recompute(gas);
+            state.gases[meta.id] = gas;
+            renderAll();
+            if (r.warnings.length) showToast(`${meta.shortName}：読み取り結果を確認してください`, 'warn');
+            else showToast(`${meta.shortName}のグラフを解析しました（${r.dots.length}点）`);
+          } catch (err) {
+            console.error(err);
+            showToast(`画像の解析に失敗しました：${err.message}`, 'warn');
+          }
+        }, 30);
+      };
+      img.onerror = () => showToast('画像を読み込めませんでした', 'warn');
+      img.src = String(e.target.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ---------- アップロードカード ----------
+  function renderUploadCards() {
+    const grid = document.getElementById('upload-grid');
+    grid.innerHTML = '';
+    GAS_META.forEach(meta => {
+      const gas = state.gases[meta.id];
+      const card = document.createElement('div');
+      card.className = `rounded-2xl border-2 p-3.5 transition flex flex-col gap-3 ${gas ? `${meta.borderClass} ${meta.softBg}` : 'border-dashed border-slate-300 bg-slate-50/50 hover:border-slate-400'}`;
+
+      if (!gas) {
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-800">
+              <span class="w-3 h-3 rounded-full ${meta.badgeBg}"></span>${meta.name}
+            </span>
+            <span class="text-[11px] font-bold text-slate-400">未アップロード</span>
+          </div>
+          <label class="drop-zone flex-1 flex flex-col items-center justify-center text-center py-6 px-3 rounded-xl bg-white border border-slate-200 cursor-pointer hover:bg-emerald-50/40 transition gap-1.5">
+            <span class="text-2xl">🖼️</span>
+            <span class="text-xs font-extrabold text-slate-700">グラフ画像を選択</span>
+            <span class="text-[10px] text-slate-400">ここにドラッグ＆ドロップも可</span>
+            <input type="file" accept="image/*" class="hidden">
+          </label>`;
+        const inputEl = card.querySelector('input[type="file"]');
+        const dz = card.querySelector('.drop-zone');
+        inputEl.addEventListener('change', e => { if (e.target.files?.[0]) handleFileForGas(e.target.files[0], meta); });
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drop-active'); }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+        dz.addEventListener('drop', e => { const f = e.dataTransfer?.files?.[0]; if (f) handleFileForGas(f, meta); });
+        grid.appendChild(card);
+        return;
+      }
+
+      const m = getGasMetrics(gas);
+      const notes = [...(gas.warnings || []), ...(gas.metrics.notes || [])];
+      const cal = gas.geo?.cal;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900 truncate">
+            <span class="w-3 h-3 rounded-full ${meta.badgeBg} shrink-0"></span><span class="truncate">${meta.name}</span>
+          </span>
+          <div class="flex items-center gap-1 shrink-0">
+            <label class="text-[11px] font-bold px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer">変更
+              <input type="file" accept="image/*" class="hidden"></label>
+            <button type="button" data-remove="${meta.id}" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-white hover:bg-rose-50 border border-slate-200 text-rose-600">✕</button>
+          </div>
+        </div>
+        ${gas.previewDataUrl
+          ? `<div class="rounded-xl overflow-hidden border border-slate-200 bg-white"><img src="${gas.previewDataUrl}" alt="${escapeHtml(meta.name)}の解析プレビュー" class="w-full h-auto block"></div>`
+          : ''}
+        ${notes.length ? `<div class="rounded-xl bg-amber-50 border border-amber-200 p-2 text-[11px] font-bold text-amber-800 space-y-0.5">${notes.map(n => `<div>⚠️ ${escapeHtml(n)}</div>`).join('')}</div>` : ''}
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 text-[11px] text-slate-700 tabular-nums grid grid-cols-3 gap-1 text-center">
+          <div><div class="text-slate-500 font-bold">最初の温度</div><div class="text-sm font-extrabold">${m.startTemp.toFixed(1)}℃</div></div>
+          <div><div class="text-slate-500 font-bold">1℃上昇</div><div class="text-sm font-extrabold">${formatDurationJP(m.heatSec)}</div></div>
+          <div><div class="text-slate-500 font-bold">消灯3分後</div><div class="text-sm font-extrabold">${m.finalTemp.toFixed(1)}℃</div></div>
+        </div>
+        ${cal ? `
+        <details class="bg-white rounded-xl border border-slate-200 p-2.5 text-[11px]" ${notes.length ? 'open' : ''}>
+          <summary class="font-extrabold text-slate-700 cursor-pointer">🔍 読み取った目盛り・時刻（画像と違うときは直す）</summary>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            <div><label class="block font-bold text-slate-500 mb-0.5">Y軸の一番上の目盛り (℃)</label>
+              <input type="number" step="0.01" value="${cal.topVal}" data-cal="topVal" class="no-spin w-full px-2 py-1 rounded-lg border border-slate-300 font-extrabold text-right"></div>
+            <div><label class="block font-bold text-slate-500 mb-0.5">Y軸の一番下の目盛り (℃)</label>
+              <input type="number" step="0.01" value="${cal.botVal}" data-cal="botVal" class="no-spin w-full px-2 py-1 rounded-lg border border-slate-300 font-extrabold text-right"></div>
+            <div><label class="block font-bold text-slate-500 mb-0.5">左端の時刻</label>
+              <input type="text" inputmode="numeric" value="${formatHMS(cal.leftClock)}" data-cal="leftClock" class="w-full px-2 py-1 rounded-lg border border-slate-300 font-extrabold text-right"></div>
+            <div><label class="block font-bold text-slate-500 mb-0.5">右端の時刻</label>
+              <input type="text" inputmode="numeric" value="${formatHMS(cal.rightClock)}" data-cal="rightClock" class="w-full px-2 py-1 rounded-lg border border-slate-300 font-extrabold text-right"></div>
+          </div>
+          <p class="mt-1.5 text-slate-500">緑の点線が、読み取りに使った目盛り線と時刻ラベルの位置です。</p>
+        </details>` : ''}`;
+
+      card.querySelector('input[type="file"]').addEventListener('change', e => { if (e.target.files?.[0]) handleFileForGas(e.target.files[0], meta); });
+      card.querySelector(`[data-remove="${meta.id}"]`).addEventListener('click', () => { state.gases[meta.id] = null; renderAll(); });
+      card.querySelectorAll('[data-cal]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const key = inp.dataset.cal;
+          let v;
+          if (key === 'leftClock' || key === 'rightClock') {
+            v = parseHMS(inp.value);
+            if (v === null) { showToast('時刻は 14:02:08 のように入力してください', 'warn'); inp.value = formatHMS(cal[key]); return; }
+          } else {
+            v = parseFloat(inp.value);
+            if (isNaN(v)) { inp.value = cal[key]; return; }
+          }
+          cal[key] = v;
+          gas.warnings = [];
+          recompute(gas);
+          renderAll();
+        });
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  // ---------- サマリー・表 ----------
+  function renderSummaryCards() {
+    const wrap = document.getElementById('summary-cards');
+    wrap.innerHTML = '';
+    GAS_META.forEach(meta => {
+      const gas = state.gases[meta.id];
+      if (!gas) return;
+      const m = getGasMetrics(gas);
+      const card = document.createElement('div');
+      card.className = `bg-white rounded-2xl border-2 ${meta.borderClass} p-4 shadow-xs flex flex-col justify-between gap-2`;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 text-sm font-extrabold text-slate-900"><span class="w-3.5 h-3.5 rounded-full ${meta.badgeBg}"></span>${meta.name}</span>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 tabular-nums">1℃上昇：${formatDurationJP(m.heatSec)}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-50 rounded-xl p-2.5 text-center border border-slate-100">
+            <div class="text-[11px] font-bold text-slate-500">3分間で下がった温度</div>
+            <div class="text-2xl sm:text-3xl font-extrabold ${meta.textClass} tabular-nums mt-0.5">${formatSigned(m.dropTemp)}<span class="text-sm font-bold">℃</span></div>
+          </div>
+          <div class="${meta.softBg} rounded-xl p-2.5 text-center border ${meta.borderClass}">
+            <div class="text-[11px] font-bold text-slate-600">最初の温度との差</div>
+            <div class="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums mt-0.5">${formatSigned(m.diffFromStart)}<span class="text-sm font-bold">℃</span></div>
+          </div>
+        </div>
+        <div class="text-[11px] text-slate-500 font-semibold flex items-center justify-between tabular-nums">
+          <span>最初 ${m.startTemp.toFixed(1)}℃ → 消灯 ${m.peakTemp.toFixed(1)}℃</span>
+          <span>3分後 ${m.finalTemp.toFixed(1)}℃${m.enough ? '' : '（記録不足）'}</span>
+        </div>`;
+      wrap.appendChild(card);
+    });
+  }
+
+  function renderSummaryTable() {
+    const tbody = document.getElementById('summary-table-body');
+    tbody.innerHTML = '';
+    GAS_META.forEach(meta => {
+      const gas = state.gases[meta.id];
+      if (!gas) return;
+      const m = getGasMetrics(gas);
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-slate-50 transition';
+      tr.innerHTML = `
+        <td class="py-3 px-2.5 sm:px-3 font-extrabold text-slate-900 whitespace-nowrap"><span class="inline-block w-3 h-3 rounded-full ${meta.badgeBg} mr-1.5 align-middle"></span>${meta.name}</td>
+        <td class="py-3 px-2 text-center font-semibold whitespace-nowrap">${m.startTemp.toFixed(1)} ℃</td>
+        <td class="py-3 px-2 text-center font-bold text-slate-800 whitespace-nowrap">${formatDurationJP(m.heatSec)}</td>
+        <td class="py-3 px-2 text-center font-semibold whitespace-nowrap">${m.peakTemp.toFixed(1)} ℃</td>
+        <td class="py-3 px-2 text-center font-bold whitespace-nowrap">${m.finalTemp.toFixed(1)} ℃${m.enough ? '' : '<br><span class="text-[10px] text-amber-700">記録不足</span>'}</td>
+        <td class="py-3 px-2 text-center font-extrabold ${meta.textClass} bg-slate-50/70 text-sm sm:text-base whitespace-nowrap">${formatSigned(m.dropTemp)} ℃</td>
+        <td class="py-3 px-2.5 text-center font-extrabold text-emerald-900 bg-emerald-50/40 text-sm sm:text-base whitespace-nowrap">${formatSigned(m.diffFromStart)} ℃</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ---------- SVG共通 ----------
+  function niceStep(span) {
+    if (span <= 0.8) return 0.1;
+    if (span <= 1.6) return 0.2;
+    if (span <= 4) return 0.5;
+    return 1.0;
+  }
+  function placeBadges(items, minGap, lo, hi) {
+    // ラベルが重ならないよう縦位置をずらす
+    items.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < minGap) items[i].y = items[i - 1].y + minGap;
+    const over = items.length ? items[items.length - 1].y - hi : 0;
+    if (over > 0) items.forEach(it => { it.y -= over; });
+    items.forEach(it => { it.y = Math.max(lo, it.y); });
+    return items;
+  }
+
+  // ---------- グラフ①：全体 ----------
+  function renderFullTimelineChart() {
+    const svg = document.getElementById('full-timeline-svg');
+    const tooltip = document.getElementById('full-tooltip');
+    const subtitle = document.getElementById('full-chart-subtitle');
+    const active = GAS_META.filter(m => state.gases[m.id] && state.visible[m.id]).map(m => ({ meta: m, gas: state.gases[m.id] }));
+    const isRel = state.fullChartMode === 'relative';
+    subtitle.innerHTML = isRel
+      ? '最初の温度を <strong>±0.0℃</strong> にそろえて、0分からの温度変化を重ねて表示しています（★＝電球を離した時刻、●＝その3分後）'
+      : '実際の測定温度（℃）のまま、0分からの温度変化を重ねて表示しています（★＝電球を離した時刻、●＝その3分後）';
+    const W = 820, H = 340, pad = { top: 40, right: 96, bottom: 44, left: 62 };
+    const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
+    if (!active.length) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="14" font-weight="700" fill="#94a3b8">表示する気体のチェックをONにしてください</text>`;
+      return;
+    }
+    const val = (gas, p) => isRel ? p.temp - gas.metrics.startTemp : p.temp;
+    const maxT = Math.ceil(Math.max(...active.map(s => s.gas.series[s.gas.series.length - 1].tSec)) / 60) * 60;
+    const allV = active.flatMap(s => s.gas.series.map(p => val(s.gas, p)));
+    let yMin = Math.min(...allV), yMax = Math.max(...allV);
+    if (isRel) { yMin = Math.min(yMin, 0); yMax = Math.max(yMax, 1.0); }
+    const step = niceStep(yMax - yMin + 0.2);
+    yMin = Math.floor((yMin - 0.05) / step) * step;
+    yMax = Math.ceil((yMax + 0.05) / step) * step;
+    const xOf = s => pad.left + (s / maxT) * plotW;
+    const yOf = v => pad.top + ((yMax - v) / (yMax - yMin)) * plotH;
+    let html = '';
+    for (let v = yMin; v <= yMax + 1e-6; v += step) {
+      const rv = Math.round(v * 100) / 100, y = yOf(rv);
+      const isZero = isRel && Math.abs(rv) < 1e-6, isOne = isRel && Math.abs(rv - 1) < 1e-6;
+      const label = isRel ? `${formatSigned(rv)}℃` : `${rv.toFixed(1)}℃`;
+      html += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${isZero ? '#64748b' : isOne ? '#94a3b8' : '#e2e8f0'}" stroke-width="${isZero ? 1.8 : 1}" ${isOne ? 'stroke-dasharray="4,4"' : ''}/>
+        <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" font-weight="${isZero || isOne ? 800 : 600}" fill="${isZero ? '#334155' : '#64748b'}">${label}</text>`;
+    }
+    const totalMin = maxT / 60, minStep = totalMin > 12 ? 2 : 1;
+    for (let m = 0; m <= totalMin; m += minStep) {
+      const x = xOf(m * 60);
+      html += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${H - pad.bottom}" stroke="#f1f5f9"/>
+        <text x="${x}" y="${H - 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">${m}分</text>`;
+    }
+    const badges = [];
+    const starLabels = [];
+    active.forEach(({ meta, gas }) => {
+      const s = gas.series, mt = gas.metrics;
+      const pts = s.map(p => `${xOf(p.tSec).toFixed(1)},${yOf(val(gas, p)).toFixed(1)}`).join(' ');
+      html += `<polyline fill="none" stroke="${meta.color}" stroke-width="${meta.id === 'ch4' ? 3.4 : 2.8}" stroke-linejoin="round" stroke-linecap="round" ${meta.strokeDash ? `stroke-dasharray="${meta.strokeDash}"` : ''} points="${pts}"/>`;
+      const hp = s[mt.iHeat], fp = s[mt.i3];
+      const hx = xOf(hp.tSec), hy = yOf(val(gas, hp));
+      let ly = hy - 10;
+      while (starLabels.some(o => Math.abs(o.x - hx) < 46 && Math.abs(o.y - ly) < 13)) ly -= 13;
+      starLabels.push({ x: hx, y: ly });
+      html += `<circle cx="${hx}" cy="${hy}" r="6" fill="#fff" stroke="${meta.color}" stroke-width="2.5"/>
+        <text x="${hx}" y="${ly}" text-anchor="middle" font-size="11" font-weight="800" fill="${meta.color}" stroke="#fff" stroke-width="3" paint-order="stroke">★${formatClock(mt.heatSec)}</text>`;
+      const fx = xOf(fp.tSec), fy = yOf(val(gas, fp));
+      html += `<circle cx="${fx}" cy="${fy}" r="5.5" fill="${meta.color}" stroke="#fff" stroke-width="2"/>`;
+      badges.push({ meta, y: fy, text: `${meta.shortName} ${isRel ? formatSigned(val(gas, fp)) : fp.temp.toFixed(1)}℃` });
+    });
+    placeBadges(badges, 24, pad.top + 11, H - pad.bottom - 11).forEach(b => {
+      html += `<g transform="translate(${W - pad.right + 8}, ${b.y})"><rect x="0" y="-11" width="84" height="22" rx="7" fill="${b.meta.color}"/>
+        <text x="42" y="4" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">${b.text}</text></g>`;
+    });
+    html += `<line id="full-hover-line" x1="0" y1="${pad.top}" x2="0" y2="${H - pad.bottom}" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3,3" visibility="hidden"/>
+      <rect id="full-hover-area" x="${pad.left}" y="${pad.top}" width="${plotW}" height="${plotH}" fill="transparent" style="cursor:crosshair"/>`;
+    svg.innerHTML = html;
+
+    const area = svg.querySelector('#full-hover-area'), line = svg.querySelector('#full-hover-line');
+    const update = clientX => {
+      const rect = svg.getBoundingClientRect();
+      const x = Math.min(W - pad.right, Math.max(pad.left, ((clientX - rect.left) / rect.width) * W));
+      const sec = ((x - pad.left) / plotW) * maxT;
+      line.setAttribute('x1', x); line.setAttribute('x2', x); line.setAttribute('visibility', 'visible');
+      let rows = `<div class="font-extrabold text-slate-200 border-b border-slate-700 pb-1 mb-1">経過：${formatClock(sec)}</div>`;
+      active.forEach(({ meta, gas }) => {
+        if (sec > gas.series[gas.series.length - 1].tSec + 2) return;
+        const t = tempAt(gas.series, sec);
+        rows += `<div class="flex items-center justify-between gap-3 tabular-nums"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${meta.color}"></span>${meta.shortName}</span>
+          <span class="font-extrabold">${formatSigned(t - gas.metrics.startTemp)}℃ <span class="text-slate-400 font-normal">(${t.toFixed(1)}℃)</span></span></div>`;
+      });
+      tooltip.innerHTML = rows;
+      tooltip.classList.remove('hidden');
+      const c = svg.parentElement.getBoundingClientRect();
+      let left = (x / W) * c.width + 14;
+      if (left + 180 > c.width) left = (x / W) * c.width - 185;
+      tooltip.style.left = `${Math.max(8, left)}px`;
+      tooltip.style.top = '12px';
+    };
+    area.addEventListener('mousemove', e => update(e.clientX));
+    area.addEventListener('click', e => update(e.clientX));
+    area.addEventListener('mouseleave', () => { line.setAttribute('visibility', 'hidden'); tooltip.classList.add('hidden'); });
+  }
+
+  // ---------- グラフ②：消灯後3分間 ----------
+  function renderCoolingChart() {
+    const svg = document.getElementById('cooling-svg');
+    const tooltip = document.getElementById('cooling-tooltip');
+    const active = GAS_META.filter(m => state.gases[m.id] && state.visible[m.id]).map(m => ({ meta: m, gas: state.gases[m.id] }));
+    const W = 640, H = 330, pad = { top: 26, right: 92, bottom: 46, left: 60 };
+    const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
+    if (!active.length) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" font-size="14" font-weight="700" fill="#94a3b8">表示する気体のチェックをONにしてください</text>`;
+      return;
+    }
+    // 消灯時刻を0:00として、0〜180秒の点を取り出す（相対温度）
+    const segs = active.map(({ meta, gas }) => {
+      const mt = gas.metrics;
+      const pts = gas.series.filter(p => p.tSec >= mt.heatSec - 1e-6 && p.tSec <= mt.heatSec + COOL_COMPARE_SEC + 2)
+        .map(p => ({ s: Math.min(COOL_COMPARE_SEC, p.tSec - mt.heatSec), v: p.temp - mt.startTemp }));
+      return { meta, gas, pts };
+    });
+    const allV = segs.flatMap(sg => sg.pts.map(p => p.v));
+    let yMin = Math.min(0, ...allV), yMax = Math.max(1.0, ...allV);
+    const step = niceStep(yMax - yMin + 0.2);
+    yMin = Math.floor((yMin - 0.05) / step) * step;
+    yMax = Math.ceil((yMax + 0.05) / step) * step;
+    const xOf = s => pad.left + (s / COOL_COMPARE_SEC) * plotW;
+    const yOf = v => pad.top + ((yMax - v) / (yMax - yMin)) * plotH;
+    let html = '';
+    for (let v = yMin; v <= yMax + 1e-6; v += step) {
+      const rv = Math.round(v * 100) / 100, y = yOf(rv);
+      const isZero = Math.abs(rv) < 1e-6, isOne = Math.abs(rv - 1) < 1e-6;
+      html += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${isZero ? '#64748b' : isOne ? '#94a3b8' : '#e2e8f0'}" stroke-width="${isZero ? 1.8 : 1}" ${isOne ? 'stroke-dasharray="4,4"' : ''}/>
+        <text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" font-weight="${isZero || isOne ? 800 : 600}" fill="${isZero ? '#334155' : '#64748b'}">${formatSigned(rv)}℃</text>`;
+    }
+    const marks = [0, 30, 60, 90, 120, 150, 180];
+    marks.forEach(sec => {
+      const x = xOf(sec);
+      html += `<line x1="${x}" y1="${pad.top}" x2="${x}" y2="${H - pad.bottom}" stroke="#f1f5f9"/>
+        <text x="${x}" y="${H - 22}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#475569">${formatClock(sec)}</text>
+        ${sec === 0 ? `<text x="${x}" y="${H - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="#64748b">(消灯)</text>` : ''}`;
+    });
+    const badges = [];
+    segs.forEach(({ meta, gas, pts }) => {
+      if (!pts.length) return;
+      html += `<polyline fill="none" stroke="${meta.color}" stroke-width="${meta.id === 'ch4' ? 3.6 : 3}" stroke-linejoin="round" stroke-linecap="round" ${meta.strokeDash ? `stroke-dasharray="${meta.strokeDash}"` : ''} points="${pts.map(p => `${xOf(p.s).toFixed(1)},${yOf(p.v).toFixed(1)}`).join(' ')}"/>`;
+      pts.forEach(p => { html += `<circle cx="${xOf(p.s).toFixed(1)}" cy="${yOf(p.v).toFixed(1)}" r="2.3" fill="${meta.color}"/>`; });
+      const lastV = gas.metrics.finalTemp - gas.metrics.startTemp;
+      html += `<circle cx="${xOf(COOL_COMPARE_SEC)}" cy="${yOf(lastV)}" r="5.5" fill="#fff" stroke="${meta.color}" stroke-width="2.8"/>`;
+      badges.push({ meta, y: yOf(lastV), text: `${meta.shortName} ${formatSigned(lastV)}℃` });
+    });
+    placeBadges(badges, 24, pad.top + 11, H - pad.bottom - 11).forEach(b => {
+      html += `<g transform="translate(${xOf(COOL_COMPARE_SEC) + 10}, ${b.y})"><rect x="0" y="-11" width="78" height="22" rx="7" fill="${b.meta.color}"/>
+        <text x="39" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${b.text}</text></g>`;
+    });
+    const bw = plotW / (marks.length - 1);
+    marks.forEach(sec => { html += `<rect x="${xOf(sec) - bw / 2}" y="${pad.top}" width="${bw}" height="${plotH}" fill="transparent" class="cool-hover-col" data-sec="${sec}" style="cursor:pointer"/>`; });
+    svg.innerHTML = html;
+    svg.querySelectorAll('.cool-hover-col').forEach(rect => {
+      const show = () => {
+        const sec = Number(rect.dataset.sec);
+        let rows = `<div class="font-extrabold text-slate-200 border-b border-slate-700 pb-1 mb-1">消灯後：${formatClock(sec)}</div>`;
+        active.forEach(({ meta, gas }) => {
+          const t = tempAt(gas.series, gas.metrics.heatSec + sec);
+          rows += `<div class="flex items-center justify-between gap-3 tabular-nums"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${meta.color}"></span>${meta.shortName}</span>
+            <span class="font-extrabold">${formatSigned(t - gas.metrics.startTemp)}℃ <span class="text-slate-400 font-normal">(${t.toFixed(1)}℃)</span></span></div>`;
+        });
+        tooltip.innerHTML = rows;
+        tooltip.classList.remove('hidden');
+        const c = svg.parentElement.getBoundingClientRect();
+        const ratio = xOf(sec) / W;
+        let left = ratio * c.width + 12;
+        if (left + 170 > c.width) left = ratio * c.width - 175;
+        tooltip.style.left = `${Math.max(8, left)}px`;
+        tooltip.style.top = '12px';
+      };
+      rect.addEventListener('mouseenter', show);
+      rect.addEventListener('click', show);
+    });
+    svg.addEventListener('mouseleave', () => tooltip.classList.add('hidden'));
+  }
+
+  // ---------- グラフ③：残った温度の割合 ----------
+  function renderBarComparison() {
+    const container = document.getElementById('bar-comparison-container');
+    container.innerHTML = '';
+    GAS_META.forEach(meta => {
+      const gas = state.gases[meta.id];
+      if (!gas) return;
+      const m = getGasMetrics(gas);
+      const pct = m.remainRatio, lost = Math.max(0, 100 - pct);
+      const block = document.createElement('div');
+      block.className = 'space-y-1.5';
+      block.innerHTML = `
+        <div class="flex items-center justify-between text-xs sm:text-sm">
+          <span class="font-extrabold text-slate-800 flex items-center gap-1.5"><span class="w-3 h-3 rounded-full ${meta.badgeBg}"></span>${meta.name}</span>
+          <span class="font-bold text-slate-700 tabular-nums">残った温度 <strong class="text-slate-900 text-base">${formatSigned(m.diffFromStart)}℃</strong>（${pct}%）</span>
+        </div>
+        <div class="w-full h-11 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex text-xs font-extrabold">
+          ${pct > 0 ? `<div class="bar-fill ${meta.badgeBg} text-white flex items-center justify-center px-1 truncate" style="width:${pct}%">${pct >= 22 ? `${formatSigned(m.diffFromStart)}℃（${pct}%）` : `${pct}%`}</div>` : ''}
+          ${lost > 0 ? `<div class="bg-slate-200/70 text-slate-600 flex items-center justify-center px-1 truncate" style="width:${lost}%">${lost >= 25 ? `下がった ${formatSigned(m.dropTemp)}℃` : `${formatSigned(m.dropTemp)}℃`}</div>` : ''}
+        </div>
+        <div class="text-[11px] text-slate-500 tabular-nums">消灯時 ${formatSigned(m.peakTemp - m.startTemp)}℃ を100%とした割合</div>`;
+      container.appendChild(block);
+    });
+  }
+
+  function renderResultsOnly() {
+    const hasAny = GAS_META.some(m => Boolean(state.gases[m.id]));
+    document.getElementById('empty-state-box').classList.toggle('hidden', hasAny);
+    document.getElementById('results-wrapper').classList.toggle('hidden', !hasAny);
+    if (!hasAny) return;
+    renderSummaryCards();
+    renderSummaryTable();
+    renderFullTimelineChart();
+    renderCoolingChart();
+    renderBarComparison();
+  }
+  function renderAll() { renderUploadCards(); renderResultsOnly(); }
+
+  // ---------- Canvas APIのみでA4 PDFを直接生成・ダウンロード ----------
+  function svgElementToImage(svgEl, width, height) {
+    return new Promise((resolve, reject) => {
+      const clone = svgEl.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(width));
+      clone.setAttribute('height', String(height));
+      // ホバー用の透明要素を除外
+      clone.querySelectorAll('#full-hover-line, #full-hover-area, .cool-hover-col').forEach(el => el.remove());
+      const xml = new XMLSerializer().serializeToString(clone);
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('SVGの画像化に失敗しました'));
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+    });
+  }
+
+  function buildPdfFromJpeg(jpegBytes, imgW, imgH) {
+    const pageW = 595.28; // A4縦 (pt)
+    const pageH = 841.89;
+    const enc = str => {
+      const out = new Uint8Array(str.length);
+      for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i) & 0xff;
+      return out;
+    };
+    const parts = [];
+    let offset = 0;
+    const offsets = [0];
+    const pushBytes = u8 => { parts.push(u8); offset += u8.length; };
+    const pushStr = s => pushBytes(enc(s));
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+    // 1: Catalog
+    offsets.push(offset);
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    // 2: Pages
+    offsets.push(offset);
+    pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+    // 3: Page
+    offsets.push(offset);
+    pushStr(`3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`);
+    // 4: Image XObject
+    offsets.push(offset);
+    pushStr(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+    pushBytes(jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+    // 5: Content Stream
+    const content = `q\n${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
+    offsets.push(offset);
+    pushStr(`5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
+
+    const xrefOffset = offset;
+    pushStr(`xref\n0 ${offsets.length}\n`);
+    pushStr('0000000000 65535 f \n');
+    for (let i = 1; i < offsets.length; i++) {
+      pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+    }
+    pushStr(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+    const totalLen = parts.reduce((s, p) => s + p.length, 0);
+    const pdf = new Uint8Array(totalLen);
+    let pos = 0;
+    parts.forEach(p => { pdf.set(p, pos); pos += p.length; });
+    return new Blob([pdf], { type: 'application/pdf' });
+  }
+
+  async function exportSummaryPdf() {
+    const activeGases = GAS_META.filter(m => Boolean(state.gases[m.id])).map(m => ({ meta: m, gas: state.gases[m.id] }));
+    if (activeGases.length === 0) {
+      showToast('先にグラフ画像をアップロードしてください', 'warn');
+      return;
+    }
+
+    const W = 1654, H = 2339; // A4縦 200dpi相当
+    const padX = 72;
+    const contentW = W - padX * 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const fontFamily = '"Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif';
+
+    const drawRoundRect = (x, y, w, h, r, fill, stroke, lw = 2) => {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    };
+
+    // 白背景
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. ヘッダー
+    let y = 76;
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 38px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('温室効果ガス実験｜結果まとめ＆比較グラフ', padX, y);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = `500 20px ${fontFamily}`;
+    ctx.fillText('※1.0℃上昇した瞬間に電球を離し、その瞬間からちょうど3分間の変化を比較', padX, y + 52);
+
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(padX, y + 92);
+    ctx.lineTo(W - padX, y + 92);
+    ctx.stroke();
+
+    // 2. 実験結果まとめ表（全7列がA4幅に完全に収まるレイアウト）
+    y = 192;
+    const rowH = 68;
+    const headH = 74;
+    const tableH = headH + activeGases.length * rowH;
+    drawRoundRect(padX, y, contentW, 56 + tableH, 18, '#ffffff', '#cbd5e1', 2);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 26px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('実験結果まとめ表', padX + 24, y + 29);
+
+    const ty = y + 56;
+    const colWidths = [310, 175, 225, 175, 195, 210, contentW - (310 + 175 + 225 + 175 + 195 + 210)];
+    const colXs = [padX];
+    for (let i = 0; i < colWidths.length; i++) colXs.push(colXs[i] + colWidths[i]);
+
+    // テーブルヘッダー背景
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(padX + 1, ty, contentW - 2, headH);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(colXs[5], ty, colWidths[5], headH);
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fillRect(colXs[6], ty, colWidths[6] - 1, headH);
+
+    // ヘッダー文字
+    const headers = [
+      ['気体の種類'],
+      ['最初の温度'],
+      ['1℃上げるのに', 'かかった時間'],
+      ['消灯時の温度'],
+      ['消灯3分後の', '温度'],
+      ['3分間で', '下がった温度'],
+      ['最初の温度との差', '（最終 − 最初）']
+    ];
+    headers.forEach((lines, idx) => {
+      ctx.fillStyle = idx === 6 ? '#064e3b' : '#334155';
+      ctx.font = `800 20px ${fontFamily}`;
+      ctx.textAlign = idx === 0 ? 'left' : 'center';
+      const cx = idx === 0 ? colXs[0] + 24 : colXs[idx] + colWidths[idx] / 2;
+      if (lines.length === 1) {
+        ctx.fillText(lines[0], cx, ty + headH / 2);
+      } else {
+        ctx.fillText(lines[0], cx, ty + headH / 2 - 14);
+        ctx.font = idx === 6 ? `600 16px ${fontFamily}` : `800 20px ${fontFamily}`;
+        ctx.fillText(lines[1], cx, ty + headH / 2 + 15);
+      }
+    });
+
+    // 区切り線
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, ty);
+    ctx.lineTo(padX + contentW, ty);
+    ctx.moveTo(padX, ty + headH);
+    ctx.lineTo(padX + contentW, ty + headH);
+    ctx.stroke();
+
+    // データ行
+    activeGases.forEach(({ meta, gas }, rIdx) => {
+      const ry = ty + headH + rIdx * rowH;
+      const cy = ry + rowH / 2;
+      const m = getGasMetrics(gas);
+
+      // ハイライト列の背景
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(colXs[5], ry, colWidths[5], rowH);
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(colXs[6], ry, colWidths[6] - 1, rowH);
+
+      if (rIdx > 0) {
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padX, ry);
+        ctx.lineTo(padX + contentW, ry);
+        ctx.stroke();
+      }
+
+      // 気体名＋色丸
+      ctx.fillStyle = meta.color;
+      ctx.beginPath();
+      ctx.arc(colXs[0] + 30, cy, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 22px ${fontFamily}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(meta.name, colXs[0] + 48, cy);
+
+      const vals = [
+        `${m.startTemp.toFixed(1)} ℃`,
+        formatDurationJP(m.heatSec),
+        `${m.peakTemp.toFixed(1)} ℃`,
+        `${m.finalTemp.toFixed(1)} ℃`,
+        `${formatSigned(m.dropTemp)} ℃`,
+        `${formatSigned(m.diffFromStart)} ℃`
+      ];
+      vals.forEach((txt, vIdx) => {
+        const cIdx = vIdx + 1;
+        const cx = colXs[cIdx] + colWidths[cIdx] / 2;
+        ctx.textAlign = 'center';
+        if (cIdx === 5) {
+          ctx.fillStyle = meta.color;
+          ctx.font = `800 25px ${fontFamily}`;
+        } else if (cIdx === 6) {
+          ctx.fillStyle = '#065f46';
+          ctx.font = `800 25px ${fontFamily}`;
+        } else {
+          ctx.fillStyle = '#1e293b';
+          ctx.font = `700 22px ${fontFamily}`;
+        }
+        ctx.fillText(txt, cx, cy);
+      });
+    });
+
+    // 3. グラフ①：0分からの全体の温度変化
+    y = ty + tableH + 34;
+    const g1H = 685;
+    drawRoundRect(padX, y, contentW, g1H, 18, '#ffffff', '#cbd5e1', 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 25px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('グラフ①：0分からの全体の温度変化（加熱 → 消灯 → 冷却）', padX + 24, y + 20);
+    ctx.fillStyle = '#64748b';
+    ctx.font = `500 17px ${fontFamily}`;
+    const modeDesc = state.fullChartMode === 'relative'
+      ? '最初の温度を ±0.0℃ にそろえて表示（★＝電球を離した時刻、●＝その3分後）'
+      : '実際の測定温度（℃）のまま表示（★＝電球を離した時刻、●＝その3分後）';
+    ctx.fillText(modeDesc, padX + 24, y + 54);
+
+    const fullSvg = document.getElementById('full-timeline-svg');
+    const fullImg = await svgElementToImage(fullSvg, 1640, 680);
+    const g1ImgW = contentW - 48;
+    const g1ImgH = Math.round(g1ImgW * (340 / 820));
+    drawRoundRect(padX + 20, y + 84, contentW - 40, g1ImgH + 14, 12, '#f8fafc', '#e2e8f0', 1.5);
+    ctx.drawImage(fullImg, padX + 24, y + 90, g1ImgW, g1ImgH);
+
+    // 4. グラフ②（消灯後3分間）＆ グラフ③（残った温度の割合）を横並びまたは上下で配置
+    y = y + g1H + 32;
+    const bottomH = H - y - 70;
+    const leftW = Math.round(contentW * 0.58);
+    const rightW = contentW - leftW - 24;
+
+    // グラフ②（左）
+    drawRoundRect(padX, y, leftW, bottomH, 18, '#ffffff', '#cbd5e1', 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 24px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('グラフ②：電球を離してから3分間（0:00〜3:00）', padX + 22, y + 20);
+    ctx.fillStyle = '#64748b';
+    ctx.font = `500 16px ${fontFamily}`;
+    ctx.fillText('最初の温度を ±0.0℃、電球を離した瞬間を 0:00 にそろえています', padX + 22, y + 52);
+
+    const coolSvg = document.getElementById('cooling-svg');
+    const coolImg = await svgElementToImage(coolSvg, 1280, 660);
+    const g2ImgW = leftW - 36;
+    const g2ImgH = Math.min(bottomH - 110, Math.round(g2ImgW * (330 / 640)));
+    const g2DrawW = Math.round(g2ImgH * (640 / 330));
+    const g2DrawX = padX + Math.round((leftW - g2DrawW) / 2);
+    const g2DrawY = y + 88 + Math.round((bottomH - 108 - g2ImgH) / 2);
+    drawRoundRect(padX + 16, y + 82, leftW - 32, bottomH - 98, 12, '#f8fafc', '#e2e8f0', 1.5);
+    ctx.drawImage(coolImg, g2DrawX, g2DrawY, g2DrawW, g2ImgH);
+
+    // グラフ③（右）
+    const rx = padX + leftW + 24;
+    drawRoundRect(rx, y, rightW, bottomH, 18, '#ffffff', '#cbd5e1', 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `800 24px ${fontFamily}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('グラフ③：3分後に残った温度の割合', rx + 22, y + 20);
+    ctx.fillStyle = '#64748b';
+    ctx.font = `500 16px ${fontFamily}`;
+    ctx.fillText('消灯時に上がっていた温度を100%とした割合', rx + 22, y + 52);
+
+    const barAreaY = y + 105;
+    const barGap = Math.min(165, Math.floor((bottomH - 130) / Math.max(1, activeGases.length)));
+    const barW = rightW - 48;
+    const barH = 56;
+
+    activeGases.forEach(({ meta, gas }, idx) => {
+      const by = barAreaY + idx * barGap;
+      const m = getGasMetrics(gas);
+      const pct = m.remainRatio;
+      const lost = Math.max(0, 100 - pct);
+
+      // 気体名と数値
+      ctx.fillStyle = meta.color;
+      ctx.beginPath();
+      ctx.arc(rx + 32, by + 12, 7, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `800 20px ${fontFamily}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(meta.name, rx + 48, by + 12);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#334155';
+      ctx.font = `800 20px ${fontFamily}`;
+      ctx.fillText(`残り ${formatSigned(m.diffFromStart)}℃（${pct}%）`, rx + rightW - 24, by + 12);
+
+      // バー背景
+      const bx = rx + 24;
+      const barTop = by + 32;
+      drawRoundRect(bx, barTop, barW, barH, 12, '#e2e8f0', '#cbd5e1', 1.5);
+
+      // 残った割合（カラー）
+      if (pct > 0) {
+        const fillW = Math.max(16, Math.round(barW * (pct / 100)));
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(bx, barTop, barW, barH, 12);
+        ctx.clip();
+        ctx.fillStyle = meta.color;
+        ctx.fillRect(bx, barTop, fillW, barH);
+        ctx.restore();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 18px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const remainTxt = pct >= 28 ? `${formatSigned(m.diffFromStart)}℃（${pct}%）` : `${pct}%`;
+        ctx.fillText(remainTxt, bx + fillW / 2, barTop + barH / 2);
+      }
+
+      // 下がった割合（グレー）
+      if (lost >= 18) {
+        const lostW = Math.round(barW * (lost / 100));
+        ctx.fillStyle = '#475569';
+        ctx.font = `700 17px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const lostTxt = lost >= 32 ? `下がった ${formatSigned(m.dropTemp)}℃` : `${formatSigned(m.dropTemp)}℃`;
+        ctx.fillText(lostTxt, bx + barW - lostW / 2, barTop + barH / 2);
+      }
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = `500 15px ${fontFamily}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`消灯時 ${formatSigned(m.peakTemp - m.startTemp)}℃ を100%とした割合`, bx, barTop + barH + 8);
+    });
+
+    // JPEG化 → PDFバイナリ生成 → ダウンロード
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+    const binStr = atob(dataUrl.split(',')[1]);
+    const jpegBytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) jpegBytes[i] = binStr.charCodeAt(i);
+
+    const pdfBlob = buildPdfFromJpeg(jpegBytes, W, H);
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '温室効果ガス実験_結果まとめ.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('A4サイズのPDFを保存しました');
+  }
+
+  // ---------- 初期化 ----------
+  document.addEventListener('DOMContentLoaded', () => {
+    renderAll();
+    document.getElementById('select-interval-sec').addEventListener('change', e => {
+      state.intervalSec = parseInt(e.target.value, 10) || 3;
+      showToast(`時刻がないときの測定間隔を ${state.intervalSec}秒 にしました`);
+    });
+    document.getElementById('btn-reset-all').addEventListener('click', () => {
+      state.gases = { air: null, co2: null, ch4: null };
+      renderAll();
+      showToast('すべてのデータをリセットしました');
+    });
+    document.getElementById('btn-print').addEventListener('click', () => {
+      exportSummaryPdf().catch(err => {
+        console.error(err);
+        showToast('PDFの作成に失敗しました', 'warn');
+      });
+    });
+    const btnRel = document.getElementById('btn-mode-relative'), btnAct = document.getElementById('btn-mode-actual');
+    const on = 'px-2.5 py-1.5 rounded-lg bg-slate-900 text-white transition', off = 'px-2.5 py-1.5 rounded-lg text-slate-600 hover:bg-white transition';
+    const upd = () => { const r = state.fullChartMode === 'relative'; btnRel.className = r ? on : off; btnAct.className = r ? off : on; renderFullTimelineChart(); };
+    btnRel.addEventListener('click', () => { state.fullChartMode = 'relative'; upd(); });
+    btnAct.addEventListener('click', () => { state.fullChartMode = 'actual'; upd(); });
+    document.querySelectorAll('.gas-toggle').forEach(cb => cb.addEventListener('change', e => {
+      state.visible[e.target.dataset.gas] = e.target.checked;
+      renderFullTimelineChart();
+      renderCoolingChart();
+    }));
+  });
+})();
+  </script>
+</body>
+</html>
