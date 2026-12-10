@@ -1,0 +1,3911 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- iPad / iOS ホーム画面追加時の全画面Webアプリ対応 -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="CFPシミュレーター">
+  <title>マルチCFPシミュレーター｜地球への足あとをくらべよう</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', '"Hiragino Sans"', '"Yu Gothic"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* タッチ操作の最適化（iPadでのダブルタップ拡大防止・タップハイライト抑制） */
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, input, select, summary, label {
+      touch-action: manipulation;
+    }
+
+    /* レンジスライダー（iPadの指操作に合わせた大きめハンドル） */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+      height: 36px;
+      touch-action: none;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 28px;
+      width: 28px;
+      border-radius: 9999px;
+      background: #059669;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+      margin-top: -9px;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: #e2e8f0;
+    }
+    input[type="range"]::-moz-range-thumb {
+      height: 28px;
+      width: 28px;
+      border-radius: 9999px;
+      background: #059669;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+    }
+
+    /* 数値入力のスピンボタン非表示 */
+    input[type="number"].no-spin::-webkit-outer-spin-button,
+    input[type="number"].no-spin::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"].no-spin {
+      -moz-appearance: textfield;
+    }
+
+    /* 授業用全画面（集中）モード：iPad第8世代 横1080×810px 最適化 */
+    body.focus-fullscreen {
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #f8fafc;
+    }
+    body.focus-fullscreen .fs-hide {
+      display: none !important;
+    }
+    body.focus-fullscreen header {
+      padding-top: max(0.35rem, env(safe-area-inset-top));
+      padding-bottom: 0.35rem;
+    }
+    body.focus-fullscreen #main-scroll-wrapper {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-top: 0.5rem;
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+    @media (min-width: 1024px) {
+      /* iPad横向き（1080px）では左右独立スクロールで1画面に収める */
+      body.focus-fullscreen #main-scroll-wrapper {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding-bottom: 0.5rem;
+      }
+      body.focus-fullscreen #workspace-grid {
+        flex: 1;
+        min-height: 0;
+        align-items: stretch;
+      }
+      body.focus-fullscreen #left-panel,
+      body.focus-fullscreen #right-panel {
+        height: 100%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        position: static;
+      }
+    }
+
+    /* スクロールバーの見た目をスッキリ */
+    .thin-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* トースト＆スピナーアニメーション */
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-enter {
+      animation: fadeInUp 0.2s ease-out forwards;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      animation: spin 0.9s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-[100dvh] flex flex-col">
+
+  <!-- =========================================================
+       ヘッダー（授業テーマタイトル + 教師用設定・全画面・iPadガイド）
+       ========================================================= -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+
+      <!-- 左：ロゴ＆自動生成／手動設定テーマタイトル -->
+      <div class="flex items-center gap-2.5 min-w-0 flex-1">
+        <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
+          🌍
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="theme-title-text" title="クリックしてテーマを編集" class="text-base sm:text-lg lg:text-xl font-extrabold text-slate-900 tracking-tight leading-tight truncate cursor-pointer hover:text-emerald-700 transition">
+              🍱 お弁当・食事のCFP比較
+            </h1>
+            <button id="btn-inline-edit-theme" type="button" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition shrink-0">
+              ✏️ 編集
+            </button>
+            <span id="theme-mode-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+              自動作成
+            </span>
+          </div>
+          <!-- ヘッダー内インライン編集フォーム -->
+          <div id="header-theme-edit-box" class="hidden mt-1.5 flex items-center gap-1.5 flex-wrap">
+            <input id="header-theme-input" type="text" maxlength="50" placeholder="授業のテーマを入力..." class="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border border-sky-400 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <button id="btn-header-theme-save" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">保存</button>
+            <button id="btn-header-theme-auto" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold">🔄 自動に戻す</button>
+            <button id="btn-header-theme-cancel" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">✕</button>
+          </div>
+          <p class="fs-hide text-[11px] text-slate-500 mt-0.5 truncate">
+            マルチCFPシミュレーター｜地球への足あと（kg-CO₂e）をくらべて考えよう
+          </p>
+        </div>
+      </div>
+
+      <!-- 右：操作ボタン群（最小44pxでiPadタッチ最適化） -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap shrink-0">
+        <button id="btn-open-teacher-settings" type="button" class="text-xs sm:text-sm font-bold px-3.5 py-2 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white shadow-sm transition flex items-center gap-1.5">
+          <span>👨‍🏫</span>
+          <span>教師用設定</span>
+          <span id="teacher-lock-indicator" class="hidden text-[11px]">🔒</span>
+        </button>
+        <button id="btn-toggle-fullscreen" type="button" class="text-xs sm:text-sm font-bold px-3.5 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition flex items-center gap-1.5">
+          <span id="fs-btn-icon">⛶</span>
+          <span id="fs-btn-label">全画面表示</span>
+        </button>
+        <button id="btn-clear-current" type="button" class="text-xs font-bold px-3 py-2 min-h-[44px] rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          🧹 クリア
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       メインコンテンツ（生徒用画面）
+       ========================================================= -->
+  <main id="main-scroll-wrapper" class="max-w-7xl mx-auto w-full px-3 sm:px-5 lg:px-6 py-3.5 flex-1 space-y-3.5">
+
+    <!-- 1. 授業用プリセットバー（教師用設定でONにしたものだけ表示） -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-3.5 space-y-2.5 shrink-0">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-extrabold text-slate-800">🎯 授業用プリセット</span>
+          <span id="active-preset-count-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+            0件表示
+          </span>
+        </div>
+
+        <!-- タップ時の適用先切替 -->
+        <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+          <span class="px-2 text-slate-500 hidden sm:inline">適用先:</span>
+          <button type="button" data-target-mode="current" class="preset-target-btn px-3 py-1.5 min-h-[36px] rounded-lg bg-slate-900 text-white transition">現在の計算</button>
+          <button type="button" data-target-mode="A" class="preset-target-btn px-3 py-1.5 min-h-[36px] rounded-lg text-slate-600 hover:bg-white transition">プランAへ</button>
+          <button type="button" data-target-mode="B" class="preset-target-btn px-3 py-1.5 min-h-[36px] rounded-lg text-slate-600 hover:bg-white transition">プランBへ</button>
+        </div>
+      </div>
+
+      <!-- 選択済みプリセットボタン一覧（折り返し表示で1つ1つ確実に表示） -->
+      <div id="active-preset-bar" class="flex flex-wrap items-stretch gap-2 pt-0.5">
+        <!-- JSで描画 -->
+      </div>
+    </section>
+
+    <!-- 2. 左右2カラム（iPad横1080pxで快適な2カラム構成） -->
+    <div id="workspace-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- 左カラム：カテゴリータブ＆数量入力エリア -->
+      <section id="left-panel" class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        <!-- 5つのカテゴリータブ -->
+        <div class="border-b border-slate-200 bg-slate-50 p-2 shrink-0">
+          <div id="category-tabs" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5" role="tablist">
+            <!-- JSで描画 -->
+          </div>
+        </div>
+
+        <!-- 項目リスト描画エリア -->
+        <div id="items-container" class="p-3.5 sm:p-4 space-y-3 flex-1">
+          <!-- JSで描画 -->
+        </div>
+      </section>
+
+      <!-- 右カラム：リアルタイム可視化・換算・比較・科学的注釈 -->
+      <aside id="right-panel" class="lg:col-span-5 space-y-3.5 lg:sticky lg:top-20">
+
+        <!-- 合計CFP表示カード -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-xs font-bold text-slate-500">現在の合計カーボンフットプリント</span>
+            <span id="active-label-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 truncate max-w-[190px]">
+              牛丼弁当
+            </span>
+          </div>
+
+          <div class="flex items-baseline gap-2 flex-wrap">
+            <span id="total-kg" class="text-4xl sm:text-5xl font-extrabold text-emerald-700 tracking-tight tabular-nums">0.00</span>
+            <span class="text-base font-bold text-slate-600">kg-CO₂e</span>
+            <span class="text-xs text-slate-500 ml-auto">
+              （<strong id="total-g" class="text-slate-700 font-bold tabular-nums">0</strong> g-CO₂e）
+            </span>
+          </div>
+
+          <!-- プランA / プランB 登録ボタン -->
+          <div class="mt-3.5 pt-3.5 border-t border-slate-100 grid grid-cols-2 gap-2">
+            <button id="btn-save-a" type="button" class="py-2.5 px-3 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              📌 プランAに保存
+            </button>
+            <button id="btn-save-b" type="button" class="py-2.5 px-3 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
+              📌 プランBに保存
+            </button>
+          </div>
+        </div>
+
+        <!-- CFPの工程ごとの流れアニメーションカード -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                <span>🎬</span>
+                <span>CFPの生まれ方（工程ごとの流れと合計）</span>
+              </h2>
+              <p class="text-[11px] text-slate-500 mt-0.5">生産→加工→輸送→調理・使用の各工程で増えるCFPとトータルを見よう</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button id="btn-replay-flow-anim" type="button" class="text-[11px] font-bold px-2 py-1.5 min-h-[34px] rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition">
+                🔁 最初から
+              </button>
+              <button id="btn-toggle-flow-anim" type="button" class="text-[11px] font-bold px-2.5 py-1.5 min-h-[34px] rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                ⏸ 停止
+              </button>
+            </div>
+          </div>
+
+          <!-- 項目切替タブ（合計／牛肉／ご飯など個別表示切替） -->
+          <div id="flow-item-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 thin-scroll">
+            <!-- JSで描画 -->
+          </div>
+
+          <div id="cfp-flow-wrap" class="relative w-full h-60 sm:h-64 rounded-xl border border-slate-200 bg-gradient-to-b from-sky-50/50 via-white to-slate-50 overflow-hidden">
+            <canvas id="cfp-flow-canvas" class="w-full h-full block"></canvas>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold text-slate-500 px-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span>①生産・原料</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span>②加工・製造</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span>③輸送・販売</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>④調理・使用等</span>
+            </div>
+            <span class="text-[10px] font-normal text-slate-400">※工程割合はLCA学習用目安</span>
+          </div>
+        </div>
+
+        <!-- わかりやすい換算カード -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-xs sm:text-sm font-bold text-slate-800 mb-2.5">🔍 どのくらいの量？（わかりやすい換算）</h2>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-center">
+              <div class="text-xl mb-0.5">🌲</div>
+              <div class="text-[11px] font-semibold text-slate-600 leading-tight">スギの木1本<br>CO₂吸収日数</div>
+              <div id="equiv-tree-days" class="text-sm font-extrabold text-emerald-700 mt-1 tabular-nums">0 日分</div>
+            </div>
+            <div class="bg-sky-50/70 border border-sky-100 rounded-xl p-2.5 text-center">
+              <div class="text-xl mb-0.5">🚗</div>
+              <div class="text-[11px] font-semibold text-slate-600 leading-tight">ガソリン車<br>走行距離</div>
+              <div id="equiv-car" class="text-sm font-extrabold text-sky-700 mt-1 tabular-nums">0.0 km</div>
+            </div>
+            <div class="bg-amber-50/70 border border-amber-100 rounded-xl p-2.5 text-center">
+              <div class="text-xl mb-0.5">📱</div>
+              <div class="text-[11px] font-semibold text-slate-600 leading-tight">スマホ<br>フル充電</div>
+              <div id="equiv-phone" class="text-sm font-extrabold text-amber-700 mt-1 tabular-nums">0 回</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- カテゴリー別＆項目別グラフ -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+          <div>
+            <h2 class="text-xs sm:text-sm font-bold text-slate-800 mb-2">📊 カテゴリー別の割合</h2>
+            <div id="category-stacked-bar" class="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden flex"></div>
+            <div id="category-legend" class="grid grid-cols-2 gap-1.5 mt-2.5 text-xs"></div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-xs sm:text-sm font-bold text-slate-800">📋 項目別の内訳（多い順）</h2>
+              <span id="selected-count" class="text-xs font-semibold text-slate-500">0項目</span>
+            </div>
+            <div id="item-breakdown-bars" class="space-y-2 max-h-52 overflow-y-auto pr-1 thin-scroll"></div>
+          </div>
+        </div>
+
+        <!-- 比較モード（プランA vs プランB） -->
+        <section id="comparison-section" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">⚖️ 比較モード（A vs B）</h2>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-demo-compare" type="button" class="text-[11px] font-bold px-2.5 py-1.5 min-h-[36px] rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition">
+                🍱 例を比べる
+              </button>
+              <button id="btn-clear-plans" type="button" class="text-[11px] font-semibold px-2.5 py-1.5 min-h-[36px] rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition">
+                クリア
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl border-2 border-slate-200 bg-slate-50/70 p-2.5">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-800 text-white shrink-0">A</span>
+                <input id="plan-a-name-input" type="text" placeholder="プランA名" class="text-xs font-bold text-slate-800 bg-transparent border-b border-dashed border-slate-300 focus:border-emerald-500 focus:outline-none text-right w-full min-w-0">
+              </div>
+              <div id="plan-a-content" class="text-[11px] text-slate-500">未保存</div>
+            </div>
+
+            <div class="rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-2.5">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-600 text-white shrink-0">B</span>
+                <input id="plan-b-name-input" type="text" placeholder="プランB名" class="text-xs font-bold text-slate-800 bg-transparent border-b border-dashed border-emerald-300 focus:border-emerald-500 focus:outline-none text-right w-full min-w-0">
+              </div>
+              <div id="plan-b-content" class="text-[11px] text-slate-500">未保存</div>
+            </div>
+          </div>
+
+          <div id="comparison-result-box" class="hidden rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+            <div id="comparison-message" class="text-xs sm:text-sm font-bold text-slate-900"></div>
+
+            <div class="space-y-2">
+              <div>
+                <div class="flex justify-between text-[11px] font-bold text-slate-700 mb-0.5">
+                  <span id="bar-label-a" class="truncate">プランA</span>
+                  <span id="bar-val-a" class="tabular-nums shrink-0 ml-2">0.00 kg</span>
+                </div>
+                <div class="w-full h-4 bg-slate-200 rounded-lg overflow-hidden">
+                  <div id="bar-fill-a" class="h-full bg-slate-700 rounded-lg transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] font-bold text-emerald-800 mb-0.5">
+                  <span id="bar-label-b" class="truncate">プランB</span>
+                  <span id="bar-val-b" class="tabular-nums shrink-0 ml-2">0.00 kg</span>
+                </div>
+                <div class="w-full h-4 bg-slate-200 rounded-lg overflow-hidden">
+                  <div id="bar-fill-b" class="h-full bg-emerald-500 rounded-lg transition-all duration-500" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div id="comparison-diff-equiv" class="text-[11px] text-slate-600 bg-white rounded-lg p-2 border border-slate-200"></div>
+          </div>
+        </section>
+
+        <!-- 開閉式の科学的な注釈（数値について） -->
+        <details class="bg-white rounded-2xl border border-slate-200 shadow-sm group">
+          <summary class="px-4 py-3 cursor-pointer font-bold text-xs sm:text-sm text-slate-700 flex items-center justify-between list-none select-none hover:bg-slate-50 rounded-2xl transition min-h-[44px]">
+            <span class="flex items-center gap-1.5">🔬 科学的な注釈（数値について）</span>
+            <span class="text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+          </summary>
+          <div class="px-4 pb-4 pt-2 text-xs text-slate-600 space-y-2 border-t border-slate-100 leading-relaxed">
+            <p>
+              本アプリのCFP（カーボンフットプリント）は、環境省・農林水産省の公開資料や国際的なLCA研究をもとにした<strong>学習用の目安値</strong>です。実際の排出量は次の要因で変動します。
+            </p>
+            <ul class="list-disc pl-4 space-y-1">
+              <li><strong>産地と輸送距離：</strong> 地元で生産・消費される食材（地産地消）は、遠方からの輸送によるCO₂を抑えられます。</li>
+              <li><strong>飼育・飼料の工夫と資源循環：</strong> 牛のゲップのメタンを減らす飼料（カシューナッツ殻液など）や、家畜のふん尿を使ったバイオガス発電・堆肥の畑への還元など、環境負荷を下げる技術が進んでいます。</li>
+              <li><strong>エネルギー源と使い方：</strong> 再生可能エネルギーの割合や、車の相乗り人数などによっても数値は変わります。</li>
+            </ul>
+            <div class="bg-emerald-50 border border-emerald-200 text-emerald-900 font-semibold p-2.5 rounded-xl">
+              💡 数値が低いものだけを正解にするのではなく、「科学的データ」と「栄養・美味しさ・地域の産業や文化」のバランスを考えましょう。
+            </div>
+          </div>
+        </details>
+
+      </aside>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       教師用設定画面（フルスクリーン級モーダル・4タブ構成）
+       ========================================================= -->
+  <div id="teacher-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl h-[94dvh] flex flex-col overflow-hidden">
+
+      <!-- 教師用設定ヘッダー -->
+      <div class="px-4 sm:px-6 py-3.5 border-b border-slate-200 bg-slate-900 text-white flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-2xl">👨‍🏫</span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-base sm:text-lg font-extrabold leading-tight truncate">教師用設定画面（授業準備・管理）</h2>
+              <span id="cloud-sync-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shrink-0">
+                ☁️ 同期準備中…
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-300 truncate">変更内容は自動保存され、すべての生徒のタブレットへリアルタイムに反映されます</p>
+          </div>
+        </div>
+        <button id="btn-close-teacher-top" type="button" class="px-3.5 py-2 min-h-[44px] rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm transition shrink-0">
+          ✕ 閉じる
+        </button>
+      </div>
+
+      <!-- 4つの管理タブナビゲーション -->
+      <div class="px-3 sm:px-5 py-2.5 bg-slate-100 border-b border-slate-200 shrink-0">
+        <div id="teacher-tab-bar" class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          <button type="button" data-ttab="select" class="teacher-tab-btn px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-sky-600 text-white shadow-sm">
+            <span>✅ プリセット選択</span>
+          </button>
+          <button type="button" data-ttab="custom_items" class="teacher-tab-btn px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200">
+            <span>✨ カスタム項目を作成</span>
+          </button>
+          <button type="button" data-ttab="create_preset" class="teacher-tab-btn px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200">
+            <span>🍱 プリセットを作成</span>
+          </button>
+          <button type="button" data-ttab="theme_settings" class="teacher-tab-btn px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 bg-white text-slate-700 hover:bg-slate-50 border border-slate-200">
+            <span>🏷️ テーマ・授業設定</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- タブコンテンツ本体 -->
+      <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/70 thin-scroll">
+
+        <!-- =========================================
+             タブ①：✅ プリセット選択（表示管理）
+             ========================================= -->
+        <div id="ttab-panel-select" class="teacher-panel space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
+            <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+              <div class="relative flex-1">
+                <input id="t-preset-search" type="text" placeholder="プリセット名・地域で検索（例：宮崎、牛丼、新幹線、省エネ…）" class="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <span class="absolute left-3 top-3 text-slate-400">🔎</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 shrink-0">
+                <button id="btn-t-select-visible" type="button" class="px-3 py-2 min-h-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition">
+                  表示中をすべてON
+                </button>
+                <button id="btn-t-unselect-all" type="button" class="px-3 py-2 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  すべてOFF
+                </button>
+              </div>
+            </div>
+
+            <!-- カテゴリーフィルター -->
+            <div id="t-preset-filter-bar" class="flex flex-wrap gap-1.5">
+              <!-- JSで描画 -->
+            </div>
+          </div>
+
+          <!-- プリセット一覧グリッド（個別ON/OFFチェック） -->
+          <div id="t-preset-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <!-- JSで描画 -->
+          </div>
+        </div>
+
+        <!-- =========================================
+             タブ②：✨ カスタム項目を作成
+             ========================================= -->
+        <div id="ttab-panel-custom_items" class="teacher-panel hidden space-y-5">
+          <!-- スマート検索＆AI候補出力 -->
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-emerald-950">🔍 スマート検索＆AI候補出力（排出量がわからなくても簡単設定）</h3>
+              <p class="text-xs text-slate-600 mt-0.5">
+                100種類以上の内蔵データベースからひらがな・カタカナ・漢字で即座に検索できます。見つからない項目はAIで調べられます。
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <input id="t-db-search-input" type="text" placeholder="例：ラーメン、チョコ、サッカーボール、地元特産品、給食カレー…" class="w-full pl-9 pr-10 py-2.5 min-h-[44px] rounded-xl border border-emerald-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <span class="absolute left-3 top-3 text-slate-400">🔎</span>
+                <button id="btn-t-db-clear" type="button" class="hidden absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 font-bold w-8 h-8 rounded-lg flex items-center justify-center">✕</button>
+              </div>
+              <button id="btn-t-ai-lookup" type="button" class="shrink-0 px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5">
+                <span>✨ AIで排出量の候補を調べる</span>
+              </button>
+            </div>
+
+            <!-- クイック検索チップ -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-slate-500 font-bold">ためしに検索:</span>
+              <button type="button" class="t-quick-chip px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 font-semibold transition">ラーメン</button>
+              <button type="button" class="t-quick-chip px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 font-semibold transition">ハンバーガー</button>
+              <button type="button" class="t-quick-chip px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 font-semibold transition">チョコ</button>
+              <button type="button" class="t-quick-chip px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 font-semibold transition">動画視聴</button>
+              <button type="button" class="t-quick-chip px-3 py-1.5 min-h-[36px] rounded-full bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-100 font-semibold transition">サッカーボール</button>
+            </div>
+
+            <!-- AIローディング -->
+            <div id="t-ai-loading" class="hidden items-center gap-2.5 bg-white border border-slate-200 rounded-xl p-3 text-xs font-bold text-slate-700">
+              <div class="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full spinner"></div>
+              <span>AIがライフサイクル排出量の目安候補を調べています…</span>
+            </div>
+
+            <!-- 候補カード出力エリア -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between text-xs font-bold text-slate-600">
+                <span id="t-candidate-title">代表的な候補（クリックすると下の作成フォームに自動入力されます）</span>
+                <span id="t-candidate-count" class="text-emerald-700"></span>
+              </div>
+              <div id="t-candidate-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1 thin-scroll">
+                <!-- JSで描画 -->
+              </div>
+            </div>
+          </div>
+
+          <!-- カスタム項目 作成・編集フォーム -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <h3 id="t-ci-form-heading" class="text-sm sm:text-base font-extrabold text-slate-900">📝 カスタム項目を保存する</h3>
+              <button id="btn-t-ci-cancel-edit" type="button" class="hidden text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700">編集をキャンセル</button>
+            </div>
+
+            <form id="t-custom-item-form" class="space-y-3.5">
+              <input id="t-ci-edit-id" type="hidden" value="">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div class="sm:col-span-2">
+                  <label for="t-ci-emoji" class="block text-xs font-bold text-slate-700 mb-1">絵文字</label>
+                  <input id="t-ci-emoji" type="text" value="⭐" maxlength="4" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-center text-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="sm:col-span-6">
+                  <label for="t-ci-name" class="block text-xs font-bold text-slate-700 mb-1">項目名</label>
+                  <input id="t-ci-name" type="text" required placeholder="上の候補をクリック、または直接入力" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div class="sm:col-span-4">
+                  <label for="t-ci-category" class="block text-xs font-bold text-slate-700 mb-1">所属カテゴリー（グラフ色）</label>
+                  <select id="t-ci-category" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="food">🍱 食事・お弁当</option>
+                    <option value="transport">🚅 移動・交通</option>
+                    <option value="living">🏠 くらし・電気</option>
+                    <option value="goods">🛍️ モノ・買い物</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label for="t-ci-co2" class="block text-xs font-bold text-slate-700 mb-1">1単位のCO₂ (kg)</label>
+                  <input id="t-ci-co2" type="number" step="0.001" min="0" required placeholder="0.50" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                  <label for="t-ci-unit" class="block text-xs font-bold text-slate-700 mb-1">単位</label>
+                  <input id="t-ci-unit" type="text" value="個" required placeholder="杯・個・人前" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                  <label for="t-ci-step" class="block text-xs font-bold text-slate-700 mb-1">増減ステップ</label>
+                  <input id="t-ci-step" type="number" step="any" min="0.1" value="1" required class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                  <label for="t-ci-max" class="block text-xs font-bold text-slate-700 mb-1">スライダー最大値</label>
+                  <input id="t-ci-max" type="number" step="1" min="1" value="10" required class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+              </div>
+
+              <div>
+                <label for="t-ci-note" class="block text-xs font-bold text-slate-700 mb-1">算出根拠メモ（生徒画面に表示されます）</label>
+                <input id="t-ci-note" type="text" placeholder="例：地元産食材と調理エネルギーの目安" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+
+              <div class="flex justify-end">
+                <button id="btn-t-ci-submit" type="submit" class="px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+                  ✨ カスタム項目として保存
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- 作成済みカスタム項目一覧 -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-800">📋 作成済みのカスタム項目一覧</h3>
+              <span id="t-custom-item-count" class="text-xs font-bold text-emerald-700">0件</span>
+            </div>
+            <div id="t-custom-items-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <!-- JSで描画 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- =========================================
+             タブ③：🍱 プリセットを作成
+             ========================================= -->
+        <div id="ttab-panel-create_preset" class="teacher-panel hidden space-y-4">
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 id="t-cp-form-heading" class="text-sm sm:text-base font-extrabold text-slate-900">🍱 オリジナル授業用プリセットを作成</h3>
+                <p class="text-xs text-slate-500">標準項目とカスタム項目から複数を選び、「まとめプリセット（生徒画面では1つ1つ表示）」または「1つの合算メニュー」として作成できます。</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btn-cp-import-current" type="button" class="px-3.5 py-2 min-h-[42px] rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-bold transition">
+                  📥 現在の生徒画面の計算内容を読み込む
+                </button>
+                <button id="btn-cp-reset-form" type="button" class="px-3 py-2 min-h-[42px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  選択をクリア
+                </button>
+              </div>
+            </div>
+
+            <!-- 作成モード切替（デフォルト：まとめプリセット［生徒画面では1つ1つ展開表示］） -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/60 cursor-pointer transition">
+                <input type="radio" name="cp-create-mode" value="pack" checked class="mt-1 w-4 h-4 accent-emerald-600 shrink-0">
+                <div>
+                  <div class="text-xs sm:text-sm font-extrabold text-slate-900">📦 まとめプリセットとして作成 <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white ml-1">おすすめ</span></div>
+                  <p class="text-[11px] text-slate-600 mt-0.5">「宮崎ご当地お弁当」のように1つのパックにまとめて管理し、<strong>生徒画面では中の項目を1つ1つボタンとして表示</strong>します。</p>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50/60 cursor-pointer transition">
+                <input type="radio" name="cp-create-mode" value="bundle" class="mt-1 w-4 h-4 accent-sky-600 shrink-0">
+                <div>
+                  <div class="text-xs sm:text-sm font-extrabold text-slate-900">🍱 1つの合算メニューとして作成</div>
+                  <p class="text-[11px] text-slate-600 mt-0.5">肉＋ご飯＋野菜のように、複数の項目を合算した1つのお弁当・プランボタンを作成します。</p>
+                </div>
+              </label>
+            </div>
+
+            <form id="t-create-preset-form" class="space-y-4">
+              <input id="t-cp-edit-id" type="hidden" value="">
+
+              <!-- STEP 1：項目を複数選択（チェックボックス＆数量指定） -->
+              <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs sm:text-sm font-extrabold text-slate-800">① プリセットに含める項目を選ぶ（複数チェック可）</span>
+                  <span id="t-cp-selected-badge" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                    0項目選択中
+                  </span>
+                </div>
+
+                <!-- 項目検索＆カテゴリー絞り込み -->
+                <div class="flex flex-col sm:flex-row gap-2">
+                  <div class="relative flex-1">
+                    <input id="t-cp-picker-search" type="text" placeholder="項目名で絞り込み（例：牛肉、新幹線、カスタム項目名…）" class="w-full pl-8 pr-3 py-2 min-h-[40px] rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <span class="absolute left-2.5 top-2.5 text-slate-400 text-xs">🔎</span>
+                  </div>
+                  <div id="t-cp-picker-cat-bar" class="flex flex-wrap gap-1">
+                    <!-- JSで描画 -->
+                  </div>
+                </div>
+
+                <!-- チェックリストグリッド -->
+                <div id="t-cp-picker-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1 thin-scroll">
+                  <!-- JSで描画 -->
+                </div>
+              </div>
+
+              <!-- STEP 2A：まとめプリセット（パック）作成モード用 -->
+              <div id="t-cp-pack-area" class="bg-emerald-50/50 border border-emerald-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 class="text-xs sm:text-sm font-extrabold text-emerald-950">② まとめプリセットの名前と、生徒画面での表示プレビュー</h4>
+                    <p class="text-[11px] text-slate-600">教師用設定では1つのまとめパックとして管理され、生徒画面では下のカードが<strong>1つ1つ独立したボタン</strong>として並びます。</p>
+                  </div>
+                  <span id="t-cp-ind-count" class="text-xs font-extrabold text-emerald-700 bg-white border border-emerald-200 px-2.5 py-1 rounded-full">
+                    生徒画面に0個表示
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-2">
+                    <label for="t-cp-pack-emoji" class="block text-xs font-bold text-slate-700 mb-1">アイコン</label>
+                    <input id="t-cp-pack-emoji" type="text" value="📦" maxlength="4" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 text-center text-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  </div>
+                  <div class="sm:col-span-6">
+                    <label for="t-cp-pack-name" class="block text-xs font-bold text-slate-700 mb-1">まとめプリセット名（例：宮崎ご当地お弁当）</label>
+                    <input id="t-cp-pack-name" type="text" maxlength="32" placeholder="例：宮崎ご当地お弁当、修学旅行の移動くらべ" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                  </div>
+                  <div class="sm:col-span-4">
+                    <label for="t-cp-pack-cat" class="block text-xs font-bold text-slate-700 mb-1">主カテゴリー</label>
+                    <select id="t-cp-pack-cat" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                      <option value="food">🍱 食事・お弁当</option>
+                      <option value="transport">🚅 移動・交通</option>
+                      <option value="living">🏠 くらし・電気</option>
+                      <option value="goods">🛍️ モノ・買い物</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div id="t-cp-individual-preview" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  <!-- JSで描画 -->
+                </div>
+              </div>
+
+              <!-- STEP 2B：合算メニュー作成モード用 基本情報＆合算プレビュー -->
+              <div id="t-cp-bundle-area" class="hidden bg-sky-50/50 border border-sky-200 rounded-2xl p-3.5 sm:p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="text-xs sm:text-sm font-extrabold text-sky-950">② 1つの合算メニューとしての名前・設定</h4>
+                  <span class="text-xs font-extrabold text-emerald-700 bg-white border border-emerald-200 px-3 py-1 rounded-full">
+                    メニュー合計：<span id="t-cp-total-preview" class="text-sm tabular-nums">0.00</span> kg-CO₂e
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                  <div class="sm:col-span-2">
+                    <label for="t-cp-emoji" class="block text-xs font-bold text-slate-700 mb-1">アイコン</label>
+                    <input id="t-cp-emoji" type="text" value="🍱" maxlength="4" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-center text-xl bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  </div>
+                  <div class="sm:col-span-6">
+                    <label for="t-cp-name" class="block text-xs font-bold text-slate-700 mb-1">セットのプリセット名</label>
+                    <input id="t-cp-name" type="text" maxlength="32" placeholder="例：〇〇中学校 修学旅行プランA、地元食材お弁当" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                  </div>
+                  <div class="sm:col-span-4">
+                    <label for="t-cp-cat" class="block text-xs font-bold text-slate-700 mb-1">主カテゴリー</label>
+                    <select id="t-cp-cat" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                      <option value="food">🍱 食事・お弁当</option>
+                      <option value="transport">🚅 移動・交通</option>
+                      <option value="living">🏠 くらし・電気</option>
+                      <option value="goods">🛍️ モノ・買い物</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label for="t-cp-sub" class="block text-xs font-bold text-slate-700 mb-1">サブ説明（任意：空欄なら選択項目から自動生成）</label>
+                  <input id="t-cp-sub" type="text" maxlength="60" placeholder="例：地元産鶏肉＋ご飯＋野菜" class="w-full px-3 py-2 min-h-[42px] rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+
+                <div id="t-cp-draft-list" class="space-y-1.5">
+                  <!-- JSで描画 -->
+                </div>
+              </div>
+
+              <!-- 保存オプション＆送信 -->
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input id="t-cp-auto-enable" type="checkbox" checked class="w-5 h-5 accent-emerald-600 rounded">
+                  <span class="text-xs sm:text-sm font-bold text-slate-700">登録後、生徒画面のプリセットバーにすぐ表示する（ONにする）</span>
+                </label>
+                <button id="btn-t-cp-submit" type="submit" class="px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+                  📦 まとめプリセットとして登録（生徒画面は1つ1つ表示）
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- =========================================
+             タブ④：🏷️ テーマ・授業設定
+             ========================================= -->
+        <div id="ttab-panel-theme_settings" class="teacher-panel hidden space-y-5">
+
+          <!-- 1. 授業テーマタイトル設定 -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
+            <h3 class="text-sm sm:text-base font-extrabold text-slate-900">🏷️ 授業テーマタイトルの設定</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50 cursor-pointer">
+                <input type="radio" name="theme-mode" value="auto" class="mt-1 w-4 h-4 accent-emerald-600">
+                <div>
+                  <div class="text-sm font-extrabold text-slate-800">🔄 自動作成（おすすめ）</div>
+                  <div class="text-xs text-slate-500 mt-0.5">選択中のプリセットや計算内容に合わせて自動でタイトルを作ります。</div>
+                  <div class="text-xs font-bold text-emerald-700 mt-1.5">現在の自動案：<span id="t-auto-theme-preview"></span></div>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50/50 cursor-pointer">
+                <input type="radio" name="theme-mode" value="manual" class="mt-1 w-4 h-4 accent-sky-600">
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-extrabold text-slate-800">✏️ 手動入力（自由編集）</div>
+                  <div class="text-xs text-slate-500 mt-0.5">授業の問いや単元名を自由に設定できます。</div>
+                  <input id="t-manual-theme-input" type="text" maxlength="50" placeholder="例：宮崎のお肉と地球の未来を考えよう" class="mt-2 w-full px-3 py-2 min-h-[40px] rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 2. 教師用設定の簡易ロック -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">🔒 生徒の誤操作防止（パスワードロック）</h3>
+              <p class="text-xs text-slate-500 mt-0.5">デフォルトはパスワードロック（初期値：<strong>admin</strong>）がONです。必要に応じてパスワードの変更やロック方法の切替ができます。</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50 cursor-pointer">
+                <input type="radio" name="lock-mode" value="none" class="mt-1 w-4 h-4 accent-emerald-600">
+                <div>
+                  <div class="text-sm font-extrabold text-slate-800">🔓 OFF</div>
+                  <div class="text-xs text-slate-500">タップですぐ開きます。</div>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-amber-500 has-[:checked]:bg-amber-50/50 cursor-pointer">
+                <input type="radio" name="lock-mode" value="longpress" class="mt-1 w-4 h-4 accent-amber-600">
+                <div>
+                  <div class="text-sm font-extrabold text-slate-800">👆 長押し解除</div>
+                  <div class="text-xs text-slate-500">確認画面のボタンを1.5秒長押しで開きます。</div>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50/50 cursor-pointer">
+                <input type="radio" name="lock-mode" value="passcode" class="mt-1 w-4 h-4 accent-sky-600">
+                <div class="flex-1 min-w-0">
+                  <div class="text-sm font-extrabold text-slate-800">🔑 パスワード（標準）</div>
+                  <input id="t-lock-passcode-input" type="text" maxlength="20" placeholder="admin" class="mt-1.5 w-full max-w-[160px] px-3 py-1.5 min-h-[38px] rounded-lg border border-slate-300 bg-white text-sm font-bold tracking-wide text-center focus:outline-none focus:ring-2 focus:ring-sky-500">
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 3. 他の県の先生との共有（エクスポート／インポート） -->
+          <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3.5">
+            <div>
+              <h3 class="text-sm sm:text-base font-extrabold text-slate-900">📤 設定の共有（自動同期・配布リンク・ファイル保存）</h3>
+              <p class="text-xs text-slate-500 mt-0.5">教師用設定の内容はクラウド経由で生徒のタブレットへ自動反映されます。他の学校・先生への共有やバックアップには下のボタンを利用できます。</p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button id="btn-copy-share-url" type="button" class="px-4 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold transition">
+                🔗 生徒配布用リンクをコピー
+              </button>
+              <button id="btn-export-copy" type="button" class="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition">
+                📋 設定JSONをコピー
+              </button>
+              <button id="btn-export-download" type="button" class="px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold transition">
+                💾 ファイルとして保存 (.json)
+              </button>
+              <label class="px-4 py-2.5 min-h-[44px] rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold transition cursor-pointer inline-flex items-center gap-1.5">
+                <span>📂 ファイルから読み込む</span>
+                <input id="input-import-file" type="file" accept=".json,application/json" class="hidden">
+              </label>
+            </div>
+
+            <div class="space-y-2">
+              <label for="t-json-textarea" class="block text-xs font-bold text-slate-600">JSONテキスト（共有されたテキストを貼り付けて「テキストから読み込む」を押せます）</label>
+              <textarea id="t-json-textarea" rows="4" class="w-full p-3 rounded-xl border border-slate-300 bg-slate-50 font-mono text-[11px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
+              <div class="flex justify-end">
+                <button id="btn-import-text" type="button" class="px-4 py-2 min-h-[42px] rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition">
+                  📥 上のテキストから設定を読み込む
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 教師用設定フッター -->
+      <div class="px-4 sm:px-6 py-3 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <!-- 誤操作防止の2段階リセット -->
+        <div class="flex items-center gap-2">
+          <button id="btn-teacher-reset-step1" type="button" class="px-3.5 py-2 min-h-[44px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition">
+            🔄 初期状態に戻す
+          </button>
+          <div id="teacher-reset-confirm-box" class="hidden flex items-center gap-1.5 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-xl">
+            <span class="text-xs font-bold text-rose-800">本当に初期化しますか？</span>
+            <button id="btn-teacher-reset-confirm" type="button" class="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">はい</button>
+            <button id="btn-teacher-reset-cancel" type="button" class="px-2.5 py-1.5 min-h-[34px] rounded-lg bg-white text-slate-600 border border-slate-200 text-xs font-bold">いいえ</button>
+          </div>
+        </div>
+
+        <button id="btn-close-teacher-bottom" type="button" class="px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">
+          ✓ 設定を閉じて生徒画面へ戻る
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       簡易ロック解除モーダル（長押し / 4桁パスコード）
+       ========================================================= -->
+  <div id="lock-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-900 text-white flex items-center justify-between">
+        <h2 class="text-sm sm:text-base font-extrabold">🔒 教師用設定のロック解除</h2>
+        <button id="btn-close-lock-modal" type="button" class="w-9 h-9 rounded-lg hover:bg-white/20 text-white font-bold">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <!-- 長押し解除UI -->
+        <div id="lock-longpress-ui" class="hidden space-y-3 text-center">
+          <p class="text-xs sm:text-sm text-slate-600 font-medium">下のボタンを<strong>1.5秒間長押し</strong>すると教師用設定が開きます。</p>
+          <button id="btn-longpress-unlock" type="button" class="relative w-full py-3.5 min-h-[52px] rounded-xl bg-slate-100 border-2 border-slate-300 text-slate-800 font-extrabold text-sm overflow-hidden select-none">
+            <span id="longpress-progress-bar" class="absolute inset-y-0 left-0 bg-emerald-500/30 w-0"></span>
+            <span class="relative z-10">👆 ここを長押しして開く</span>
+          </button>
+        </div>
+
+        <!-- パスコード解除UI -->
+        <form id="lock-passcode-ui" class="hidden space-y-3">
+          <p class="text-xs sm:text-sm text-slate-600 font-medium text-center">教師用設定のパスワードを入力してください。</p>
+          <input id="unlock-passcode-input" type="password" autocomplete="off" placeholder="パスワードを入力" class="w-full px-4 py-3 min-h-[48px] rounded-xl border-2 border-slate-300 text-center text-lg font-extrabold tracking-wider focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <p id="unlock-passcode-error" class="hidden text-xs font-bold text-rose-600 text-center">パスワードが違います</p>
+          <button type="submit" class="w-full py-3 min-h-[46px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm">解除して開く</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知エリア -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[60] space-y-2 pointer-events-none"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /**
+     * マルチCFPシミュレーター（教師用設定画面・全端末リアルタイム同期対応・iPad第8世代最適化）
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 0. クラウド同期（全生徒タブレットへの自動反映）
+      // ==========================================
+      const CLIENT_ID = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : `client_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+      let cloudDb = null;
+      let cloudUser = null;
+      let cloudDocRef = null;
+      let cloudSaveTimer = null;
+      let hasReceivedInitialCloudSnap = false;
+
+      function updateSyncBadge(text, ok = true) {
+        const badge = document.getElementById('cloud-sync-badge');
+        if (!badge) return;
+        badge.textContent = text;
+        badge.className = ok
+          ? 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shrink-0'
+          : 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/40 shrink-0';
+      }
+
+      async function writeSettingsToCloudNow() {
+        if (!cloudUser || !cloudDocRef) return;
+        try {
+          updateSyncBadge('☁️ 生徒端末へ反映中…', true);
+          await setDoc(cloudDocRef, {
+            configJson: JSON.stringify(getExportableConfig()),
+            updatedAt: Date.now(),
+            updatedBy: CLIENT_ID
+          });
+          updateSyncBadge('☁️ 全端末へ反映済み', true);
+        } catch (err) {
+          console.error('Cloud save error:', err);
+          updateSyncBadge('⚠️ 同期エラー', false);
+        }
+      }
+
+      async function initCloudSync() {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          updateSyncBadge('🔗 リンク配布モード', false);
+          return;
+        }
+        try {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+          const app = initializeApp(firebaseConfig);
+          const auth = getAuth(app);
+          cloudDb = getFirestore(app);
+
+          // 必ず認証を完了させてからデータ購読を行う
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          cloudUser = auth.currentUser;
+          if (!cloudUser) {
+            updateSyncBadge('⚠️ 同期未接続', false);
+            return;
+          }
+
+          cloudDocRef = doc(cloudDb, 'artifacts', appId, 'public', 'data', 'teacher_settings', 'shared');
+          updateSyncBadge('☁️ 全端末と自動同期中', true);
+
+          onSnapshot(
+            cloudDocRef,
+            snap => {
+              if (!snap.exists()) {
+                hasReceivedInitialCloudSnap = true;
+                return;
+              }
+              const data = snap.data();
+              if (!data || typeof data.configJson !== 'string') {
+                hasReceivedInitialCloudSnap = true;
+                return;
+              }
+              // 自分が直前に書き込んだ変更のエコーバックは無視
+              if (hasReceivedInitialCloudSnap && data.updatedBy === CLIENT_ID) {
+                return;
+              }
+              try {
+                const parsed = JSON.parse(data.configJson);
+                const isFirstLoad = !hasReceivedInitialCloudSnap;
+                hasReceivedInitialCloudSnap = true;
+
+                applyImportedConfig(parsed, { skipSave: true });
+                // 追加されたカスタム項目の数量キーを初期化
+                getAllItems().forEach(i => {
+                  if (state.quantities[i.id] === undefined) state.quantities[i.id] = 0;
+                });
+
+                // 初回読み込み時は、教師が設定した先頭プリセットを生徒画面にも自動セット
+                if (isFirstLoad && state.selectedPresetIds.length > 0) {
+                  const firstSel = findPresetById(state.selectedPresetIds[0]);
+                  const initP = firstSel
+                    ? (firstSel.type === 'pack' ? getPackMembers(firstSel)[0] : firstSel)
+                    : null;
+                  if (initP) {
+                    applyPreset(initP, 'current', true);
+                  }
+                }
+
+                renderHeader();
+                renderActivePresetBar();
+                renderCategoryTabs();
+                renderItemList();
+                renderDashboard();
+
+                // 教師用モーダルを開いている場合は表示中のタブも更新
+                const teacherModal = document.getElementById('teacher-modal');
+                if (teacherModal && !teacherModal.classList.contains('hidden')) {
+                  switchTeacherTab(state.teacherActiveTab);
+                } else if (!isFirstLoad) {
+                  showToast('👨‍🏫 先生の最新設定を反映しました');
+                }
+              } catch (parseErr) {
+                console.error('Cloud config parse error:', parseErr);
+              }
+            },
+            err => {
+              console.error('Cloud sync listener error:', err);
+              updateSyncBadge('⚠️ 同期エラー', false);
+            }
+          );
+        } catch (err) {
+          console.error('Cloud init error:', err);
+          updateSyncBadge('🔗 リンク配布モード', false);
+        }
+      }
+
+      // URLハッシュ経由の共有設定（スタンドアロン配布時のフォールバック）
+      function encodeConfigToHash(cfg) {
+        const json = JSON.stringify(cfg);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        bytes.forEach(b => { bin += String.fromCharCode(b); });
+        return '#cfg=' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      function decodeConfigFromHash() {
+        try {
+          const hash = window.location.hash || '';
+          if (!hash.startsWith('#cfg=')) return null;
+          let b64 = hash.slice(5).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const json = new TextDecoder().decode(bytes);
+          return JSON.parse(json);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      // ==========================================
+      // 1. カテゴリー＆標準項目マスター
+      // ==========================================
+      const CATEGORIES = [
+        { id: 'food', label: '食事・お弁当', icon: '🍱', bgClass: 'bg-emerald-500' },
+        { id: 'transport', label: '移動・交通', icon: '🚅', bgClass: 'bg-sky-500' },
+        { id: 'living', label: 'くらし・電気', icon: '🏠', bgClass: 'bg-amber-500' },
+        { id: 'goods', label: 'モノ・買い物', icon: '🛍️', bgClass: 'bg-rose-500' },
+        { id: 'custom_tab', label: 'カスタム項目', icon: '★', bgClass: 'bg-purple-500' }
+      ];
+
+      const BASE_ITEMS = [
+        // 食事・お弁当
+        { id: 'beef', category: 'food', name: '牛肉', emoji: '🥩', unit: 'g', baseAmount: 100, co2PerBase: 6.00, step: 50, max: 300, note: '牛のゲップ（メタン）や飼料栽培の割合が大きい' },
+        { id: 'pork', category: 'food', name: '豚肉', emoji: '🐷', unit: 'g', baseAmount: 100, co2PerBase: 0.72, step: 50, max: 300, note: '牛肉に比べて約1/8の排出量目安' },
+        { id: 'chicken', category: 'food', name: '鶏肉', emoji: '🍗', unit: 'g', baseAmount: 100, co2PerBase: 0.61, step: 50, max: 300, note: '飼料効率が高く肉類の中で低排出' },
+        { id: 'fish', category: 'food', name: '魚介類', emoji: '🐟', unit: 'g', baseAmount: 100, co2PerBase: 0.54, step: 50, max: 300, note: '漁船燃料・養殖飼料を含む目安' },
+        { id: 'tofu', category: 'food', name: '豆腐・大豆ミート', emoji: '🌱', unit: 'g', baseAmount: 100, co2PerBase: 0.20, step: 50, max: 300, note: '植物性タンパク質で低排出' },
+        { id: 'egg', category: 'food', name: '卵', emoji: '🥚', unit: '個', baseAmount: 1, co2PerBase: 0.25, step: 1, max: 6, note: '1個（約60g）あたりの目安' },
+        { id: 'rice', category: 'food', name: 'ご飯（白米）', emoji: '🍚', unit: '杯', baseAmount: 1, co2PerBase: 0.35, step: 1, max: 5, note: '茶碗1杯（150g）あたりの目安' },
+        { id: 'veg', category: 'food', name: '野菜（旬・露地）', emoji: '🥗', unit: 'g', baseAmount: 100, co2PerBase: 0.05, step: 50, max: 400, note: '地産地消・旬の野菜は非常に低排出' },
+        { id: 'milk', category: 'food', name: '牛乳', emoji: '🥛', unit: '杯', baseAmount: 1, co2PerBase: 0.60, step: 1, max: 5, note: 'コップ1杯（200ml）あたりの目安' },
+
+        // 移動・交通
+        { id: 'shinkansen', category: 'transport', name: '新幹線・電車', emoji: '🚅', unit: 'km', baseAmount: 10, co2PerBase: 0.20, step: 10, max: 1000, note: '1人あたり約20g/km（大量輸送で高効率）' },
+        { id: 'plane', category: 'transport', name: '飛行機（国内線）', emoji: '✈️', unit: 'km', baseAmount: 10, co2PerBase: 0.98, step: 10, max: 1000, note: '1人あたり約98g/km（離着陸の燃料消費が大きい）' },
+        { id: 'bus', category: 'transport', name: 'バス（貸切・路線）', emoji: '🚌', unit: 'km', baseAmount: 10, co2PerBase: 0.55, step: 10, max: 1000, note: '1人あたり約55g/km（満員時はさらに低減）' },
+        { id: 'ferry', category: 'transport', name: 'フェリー（旅客）', emoji: '⛴️', unit: 'km', baseAmount: 10, co2PerBase: 0.45, step: 10, max: 1000, note: '旅客1人あたり約45g/km目安' },
+        { id: 'gas_car', category: 'transport', name: 'ガソリン車（1人乗車）', emoji: '🚗', unit: 'km', baseAmount: 10, co2PerBase: 1.30, step: 5, max: 300, note: '相乗り人数が増えると1人あたりは減少' },
+        { id: 'walk_bike', category: 'transport', name: '徒歩・自転車', emoji: '🚲', unit: 'km', baseAmount: 10, co2PerBase: 0.00, step: 1, max: 50, note: '走行時のCO₂排出はゼロ' },
+
+        // くらし・電気
+        { id: 'ac', category: 'living', name: 'エアコン', emoji: '❄️', unit: '時間', baseAmount: 1, co2PerBase: 0.25, step: 1, max: 24, note: '家庭用1時間の目安（設定温度で変動）' },
+        { id: 'shower', category: 'living', name: 'シャワー（お湯）', emoji: '🚿', unit: '分', baseAmount: 1, co2PerBase: 0.05, step: 5, max: 60, note: 'ガス給湯で1分あたり約50g目安' },
+        { id: 'led', category: 'living', name: 'LED照明', emoji: '💡', unit: '時間', baseAmount: 1, co2PerBase: 0.005, step: 1, max: 24, note: '白熱電球や蛍光灯より大幅に省エネ' },
+        { id: 'tv_game', category: 'living', name: 'テレビ・ゲーム', emoji: '🎮', unit: '時間', baseAmount: 1, co2PerBase: 0.06, step: 1, max: 12, note: '視聴・プレイ1時間あたりの目安' },
+        { id: 'phone_charge', category: 'living', name: 'スマホ充電', emoji: '📱', unit: '回', baseAmount: 1, co2PerBase: 0.006, step: 1, max: 10, note: 'フル充電1回あたりの電力目安' },
+
+        // モノ・買い物
+        { id: 'tshirt', category: 'goods', name: 'Tシャツ（新品）', emoji: '👕', unit: '着', baseAmount: 1, co2PerBase: 7.00, step: 1, max: 10, note: '綿栽培・染色・縫製・輸送の合計目安' },
+        { id: 'jeans', category: 'goods', name: 'ジーンズ（新品）', emoji: '👖', unit: '着', baseAmount: 1, co2PerBase: 20.00, step: 1, max: 5, note: '生地製造や洗い加工のエネルギーが大きい' },
+        { id: 'sneakers', category: 'goods', name: 'スニーカー（新品）', emoji: '👟', unit: '足', baseAmount: 1, co2PerBase: 14.00, step: 1, max: 5, note: 'ゴム・合成繊維の製造と輸送' },
+        { id: 'pet_bottle', category: 'goods', name: 'ペットボトル飲料', emoji: '🥤', unit: '本', baseAmount: 1, co2PerBase: 0.15, step: 1, max: 10, note: '500ml容器製造・輸送・リサイクル' },
+        { id: 'plastic_bag', category: 'goods', name: 'レジ袋', emoji: '🛍️', unit: '枚', baseAmount: 1, co2PerBase: 0.03, step: 1, max: 20, note: 'プラスチック製造と焼却処理' }
+      ];
+
+      // ==========================================
+      // 2. プリセットフィルター & 内蔵プリセット一覧
+      // ==========================================
+      const PRESET_FILTERS = [
+        { id: 'all', label: 'すべて' },
+        { id: 'pack', label: '📦 まとめパック' },
+        { id: 'std_food', label: '🍱 定番お弁当・食事' },
+        { id: 'local_food', label: '🗾 ご当地グルメ' },
+        { id: 'transport', label: '🚅 修学旅行・移動' },
+        { id: 'living', label: '🏠 くらし・買い物' },
+        { id: 'custom', label: '★ 教師作成カスタム' }
+      ];
+
+      const BUILTIN_PRESETS = [
+        // まとめパック（生徒画面では中の項目が1つ1つボタンとして表示される）
+        {
+          id: 'pack_miyazaki_bento',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '宮崎',
+          name: '宮崎ご当地お弁当パック',
+          sub: '宮崎牛焼肉・宮崎豚生姜焼き・宮崎チキン南蛮の3品を1つ1つ表示',
+          emoji: '📦',
+          memberPresetIds: ['lf_miyazaki_beef', 'lf_miyazaki_pork', 'lf_miyazaki_chicken']
+        },
+        {
+          id: 'pack_std_bento',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '全国',
+          name: '定番お弁当くらべパック',
+          sub: '牛丼・豚生姜焼き・鶏からあげ・豆腐ハンバーグの4品を1つ1つ表示',
+          emoji: '🍱',
+          memberPresetIds: ['sf_beef', 'sf_pork', 'sf_chicken', 'sf_tofu']
+        },
+        {
+          id: 'pack_trip_transport',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'transport',
+          region: '全国',
+          name: '修学旅行の移動くらべパック（500km）',
+          sub: '新幹線・飛行機・貸切バス・フェリーの4手段を1つ1つ表示',
+          emoji: '🧭',
+          memberPresetIds: ['tr_shinkansen_500', 'tr_plane_500', 'tr_bus_500', 'tr_ferry_500']
+        },
+
+        // ご当地グルメ（宮崎ほか）
+        { id: 'lf_miyazaki_beef', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎牛焼肉弁当', sub: '牛肉100g＋ご飯1杯＋野菜100g', emoji: '🥩', values: { beef: 100, rice: 1, veg: 100 } },
+        { id: 'lf_miyazaki_pork', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎豚の生姜焼き弁当', sub: '豚肉100g＋ご飯1杯＋野菜100g', emoji: '🐷', values: { pork: 100, rice: 1, veg: 100 } },
+        { id: 'lf_miyazaki_chicken', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎チキン南蛮弁当', sub: '鶏肉100g＋卵1個＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 100, egg: 1, rice: 1, veg: 100 } },
+        { id: 'lf_hokkaido_jingisukan', tag: 'local_food', primaryCat: 'food', region: '北海道', name: '北海道ジンギスカン定食', sub: '牛肉相当150g＋野菜200g＋ご飯1杯', emoji: '🍖', values: { beef: 150, veg: 200, rice: 1 } },
+        { id: 'lf_nagoya_hitsumabushi', tag: 'local_food', primaryCat: 'food', region: '愛知', name: '名古屋ひつまぶし', sub: '魚介類150g＋ご飯1杯', emoji: '🐟', values: { fish: 150, rice: 1 } },
+
+        // 定番お弁当・食事
+        { id: 'sf_beef', tag: 'std_food', primaryCat: 'food', region: '全国', name: '牛丼弁当', sub: '牛肉100g＋ご飯1杯', emoji: '🥣', values: { beef: 100, rice: 1 } },
+        { id: 'sf_pork', tag: 'std_food', primaryCat: 'food', region: '全国', name: '豚の生姜焼き弁当', sub: '豚肉100g＋ご飯1杯＋野菜100g', emoji: '🍱', values: { pork: 100, rice: 1, veg: 100 } },
+        { id: 'sf_chicken', tag: 'std_food', primaryCat: 'food', region: '全国', name: '鶏からあげ弁当', sub: '鶏肉100g＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 100, rice: 1, veg: 100 } },
+        { id: 'sf_fish', tag: 'std_food', primaryCat: 'food', region: '全国', name: '焼き魚定食', sub: '魚介類100g＋ご飯1杯＋野菜100g', emoji: '🐟', values: { fish: 100, rice: 1, veg: 100 } },
+        { id: 'sf_tofu', tag: 'std_food', primaryCat: 'food', region: '全国', name: '豆腐ハンバーグ弁当', sub: '豆腐150g＋ご飯1杯＋野菜150g', emoji: '🌱', values: { tofu: 150, rice: 1, veg: 150 } },
+
+        // 移動・交通
+        { id: 'tr_shinkansen_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '新幹線で500km移動', sub: '新幹線・電車 500km', emoji: '🚅', values: { shinkansen: 500 } },
+        { id: 'tr_plane_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '飛行機で500km移動', sub: '国内線 500km', emoji: '✈️', values: { plane: 500 } },
+        { id: 'tr_bus_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '貸切バスで500km移動', sub: 'バス 500km', emoji: '🚌', values: { bus: 500 } },
+        { id: 'tr_ferry_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: 'フェリーで500km移動', sub: '旅客フェリー 500km', emoji: '⛴️', values: { ferry: 500 } },
+        { id: 'tr_car_50', tag: 'transport', primaryCat: 'transport', region: '全国', name: 'ガソリン車で50kmドライブ', sub: 'ガソリン車（1人乗車）50km', emoji: '🚗', values: { gas_car: 50 } },
+
+        // くらし・買い物
+        { id: 'lv_normal_day', tag: 'living', primaryCat: 'living', region: '全国', name: 'ふつうの1日（くらし）', sub: 'エアコン6時間＋シャワー15分＋ゲーム3時間', emoji: '🏠', values: { ac: 6, shower: 15, tv_game: 3, led: 6, phone_charge: 1 } },
+        { id: 'lv_eco_day', tag: 'living', primaryCat: 'living', region: '全国', name: '省エネを意識した1日', sub: 'エアコン2時間＋シャワー10分＋ゲーム1時間', emoji: '🌿', values: { ac: 2, shower: 10, tv_game: 1, led: 4, phone_charge: 1 } },
+        { id: 'gd_fashion_set', tag: 'living', primaryCat: 'goods', region: '全国', name: '新品の服セット購入', sub: 'Tシャツ1着＋ジーンズ1着＋スニーカー1足', emoji: '🛍️', values: { tshirt: 1, jeans: 1, sneakers: 1 } }
+      ];
+
+      // ==========================================
+      // 3. スマート検索用 内蔵CFPデータベース
+      // ==========================================
+      const CFP_DATABASE = [
+        { name: 'ラーメン（しょうゆ・豚骨）', emoji: '🍜', category: 'food', co2: 1.40, unit: '杯', keywords: 'らーめん 麺 ランチ', note: '豚チャーシュー・スープ調理を含む目安' },
+        { name: 'カレーライス（ビーフ）', emoji: '🍛', category: 'food', co2: 4.50, unit: '皿', keywords: 'かれー 牛肉 給食', note: '牛肉・ご飯・ルーの合算目安' },
+        { name: 'カレーライス（チキン・ポーク）', emoji: '🍛', category: 'food', co2: 1.15, unit: '皿', keywords: 'かれー 鶏肉 豚肉 給食', note: '鶏肉または豚肉使用時の目安' },
+        { name: 'ハンバーガー（ビーフ）', emoji: '🍔', category: 'food', co2: 3.20, unit: '個', keywords: 'はんばーがー ファストフード 牛肉', note: 'ビーフパティ・バンズ・包装の目安' },
+        { name: 'フライドポテト（M）', emoji: '🍟', category: 'food', co2: 0.45, unit: '個', keywords: 'ぽてと じゃがいも', note: '冷凍輸送と揚げ調理の目安' },
+        { name: 'ピザ（チーズ・マルゲリータ）', emoji: '🍕', category: 'food', co2: 2.20, unit: '枚', keywords: 'ぴざ チーズ', note: 'チーズ（乳製品）の割合が大きい' },
+        { name: 'おにぎり（鮭・ツナ）', emoji: '🍙', category: 'food', co2: 0.45, unit: '個', keywords: 'おにぎり 米 コンビニ', note: 'ご飯・具材・海苔・包装の目安' },
+        { name: 'サンドイッチ（ハム・卵）', emoji: '🥪', category: 'food', co2: 0.75, unit: '個', keywords: 'さんどいっち パン', note: 'パン・ハム・卵・冷蔵輸送の目安' },
+        { name: 'うどん・そば（かけ）', emoji: '🍲', category: 'food', co2: 0.55, unit: '杯', keywords: 'うどん そば 麺', note: '植物性中心で低めの排出量' },
+        { name: '板チョコレート（1枚50g）', emoji: '🍫', category: 'food', co2: 0.95, unit: '枚', keywords: 'ちょこ お菓子 カカオ', note: 'カカオ栽培・土地利用変化・輸送を含む' },
+        { name: 'アイスクリーム（1個）', emoji: '🍨', category: 'food', co2: 0.55, unit: '個', keywords: 'あいす 乳製品 おやつ', note: '乳原料と冷凍保管の目安' },
+        { name: 'バナナ（1本）', emoji: '🍌', category: 'food', co2: 0.10, unit: '本', keywords: 'ばなな 果物 フルーツ', note: '船便輸送のため果物の中でも低排出' },
+        { name: 'りんご（地元産・1個）', emoji: '🍎', category: 'food', co2: 0.08, unit: '個', keywords: 'りんご 果物 地産地消', note: '国内・地元産で輸送負荷が小さい' },
+        { name: 'みかん（1個）', emoji: '🍊', category: 'food', co2: 0.05, unit: '個', keywords: 'みかん 果物 旬', note: '露地栽培・旬の果物は低排出' },
+        { name: 'コーヒー（ホット1杯）', emoji: '☕', category: 'food', co2: 0.28, unit: '杯', keywords: 'こーひー 飲み物', note: '豆の栽培・焙煎・お湯を沸かす電力' },
+        { name: '緑茶（マイボトル1杯）', emoji: '🍵', category: 'food', co2: 0.03, unit: '杯', keywords: 'おちゃ 水筒 マイボトル', note: '容器ごみが出ず非常に低排出' },
+        { name: 'チーズ（スライス2枚）', emoji: '🧀', category: 'food', co2: 0.85, unit: '回', keywords: 'ちーず 乳製品', note: '生乳を濃縮するため排出量が高め' },
+        { name: '納豆（1パック）', emoji: '🫘', category: 'food', co2: 0.08, unit: 'パック', keywords: 'なっとう 大豆 タンパク質', note: '植物性タンパク質でとても低排出' },
+        { name: '動画視聴（スマホ・Wi-Fi）', emoji: '📺', category: 'living', co2: 0.04, unit: '時間', keywords: 'どうが youtube ネット スマホ', note: '通信網・データセンターの電力目安' },
+        { name: 'ドライヤー（1回10分）', emoji: '💨', category: 'living', co2: 0.10, unit: '回', keywords: 'どらいやー 電気 風呂', note: '消費電力1200Wを10分使用した目安' },
+        { name: '洗濯乾燥機（乾燥まで1回）', emoji: '🧺', category: 'living', co2: 0.85, unit: '回', keywords: 'せんたく 乾燥機 家電', note: '自然乾燥にすると約1/8に削減可能' },
+        { name: '電気自動車（EV・10km）', emoji: '🔋', category: 'transport', co2: 0.55, unit: '回', keywords: 'でんきじどうしゃ EV 車', note: '10km走行あたり発電由来CO₂の目安' },
+        { name: 'サッカーボール（新品1個）', emoji: '⚽', category: 'goods', co2: 4.20, unit: '個', keywords: 'さっかーぼーる 部活 スポーツ', note: '合成皮革・ゴムの製造と輸送の目安' },
+        { name: 'ノート（B5・1冊）', emoji: '📓', category: 'goods', co2: 0.25, unit: '冊', keywords: 'のーと 文房具 紙', note: 'パルプ製造・印刷・輸送の目安' },
+        { name: 'スマートフォン（新品1台）', emoji: '📱', category: 'goods', co2: 65.00, unit: '台', keywords: 'すまほ 携帯電話 買い替え', note: '半導体製造やレアメタル採掘が大半' }
+      ];
+
+      // ==========================================
+      // 4. 状態管理 & クラウド永続化
+      // ==========================================
+      const STORAGE_KEY = 'cfp_simulator_teacher_settings_v5';
+      const DEFAULT_SELECTED_PRESETS = ['pack_miyazaki_bento'];
+
+      const state = {
+        // 永続化される教師用設定
+        selectedPresetIds: [...DEFAULT_SELECTED_PRESETS],
+        customItemDefs: [],   // タブ②で作成：{ id, category, name, emoji, unit, baseAmount:1, co2PerBase, step, max, note, isCustomDef:true }
+        customPresets: [],    // タブ③で作成：パック(type:'pack', members:[...]) または 単体合算メニュー
+        themeMode: 'auto',    // 'auto' | 'manual'
+        manualThemeTitle: '',
+        lockMode: 'passcode', // 'none' | 'longpress' | 'passcode'（初期値はパスワードロック）
+        lockPasscode: 'admin',
+
+        // セッション状態（生徒画面＆モーダルUI）
+        activeTab: 'food',
+        presetTargetMode: 'current', // 'current' | 'A' | 'B'
+        isFocusFullscreen: false,
+        quantities: {},
+        currentLabel: '宮崎牛焼肉弁当',
+        planA: null,
+        planB: null,
+
+        // 教師用モーダルUI状態
+        teacherActiveTab: 'select',
+        teacherPresetFilter: 'all',
+        aiCandidates: [],
+        presetCreateMode: 'pack', // 'pack'（デフォルト：まとめて作成→生徒画面は1つ1つ表示） | 'bundle'
+        presetPickerCat: 'all',
+        presetDraftValues: {}, // タブ③で選択中の { itemId: qty }
+        presetDraftNames: {}   // パック作成モード用の個別ボタン名 { itemId: customName }
+      };
+
+      function getAllItems() {
+        return [...BASE_ITEMS, ...state.customItemDefs];
+      }
+
+      function findItemById(id) {
+        return getAllItems().find(i => i.id === id) || null;
+      }
+
+      function getAllPresets() {
+        return [...state.customPresets, ...BUILTIN_PRESETS];
+      }
+
+      function findPresetById(id) {
+        return getAllPresets().find(p => p.id === id) || null;
+      }
+
+      // まとめプリセット（パック）を生徒画面用の1つ1つの項目プリセット配列へ展開する
+      function getPackMembers(preset) {
+        if (!preset) return [];
+        if (preset.type !== 'pack') return [preset];
+        const list = [];
+        if (Array.isArray(preset.memberPresetIds)) {
+          preset.memberPresetIds.forEach(mid => {
+            const found = findPresetById(mid);
+            if (found && found.type !== 'pack') list.push(found);
+          });
+        }
+        if (Array.isArray(preset.members)) {
+          preset.members.forEach(m => {
+            if (m && m.values) list.push(m);
+          });
+        }
+        return list;
+      }
+
+      function resetQuantitiesOnly() {
+        state.quantities = {};
+        getAllItems().forEach(i => { state.quantities[i.id] = 0; });
+      }
+
+      function getExportableConfig() {
+        return {
+          version: 5,
+          selectedPresetIds: state.selectedPresetIds,
+          customItemDefs: state.customItemDefs,
+          customPresets: state.customPresets,
+          themeMode: state.themeMode,
+          manualThemeTitle: state.manualThemeTitle,
+          lockMode: state.lockMode,
+          lockPasscode: state.lockPasscode
+        };
+      }
+
+      function savePersistentState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(getExportableConfig()));
+        } catch (e) {
+          // プライベートモード等では無視
+        }
+        if (!cloudUser || !cloudDocRef) return;
+        if (cloudSaveTimer) clearTimeout(cloudSaveTimer);
+        cloudSaveTimer = setTimeout(() => {
+          writeSettingsToCloudNow();
+        }, 300);
+      }
+
+      function applyImportedConfig(parsed, options = {}) {
+        if (!parsed || typeof parsed !== 'object') return false;
+        if (Array.isArray(parsed.customItemDefs)) state.customItemDefs = parsed.customItemDefs;
+        if (Array.isArray(parsed.customPresets)) state.customPresets = parsed.customPresets;
+        if (Array.isArray(parsed.selectedPresetIds)) state.selectedPresetIds = parsed.selectedPresetIds;
+        if (parsed.themeMode === 'auto' || parsed.themeMode === 'manual') state.themeMode = parsed.themeMode;
+        if (typeof parsed.manualThemeTitle === 'string') state.manualThemeTitle = parsed.manualThemeTitle;
+        if (!parsed.version || parsed.version < 5) {
+          // 旧バージョン設定からの移行時はパスワード（admin）を標準適用
+          state.lockMode = 'passcode';
+          state.lockPasscode = 'admin';
+        } else {
+          if (['none', 'longpress', 'passcode'].includes(parsed.lockMode)) state.lockMode = parsed.lockMode;
+          if (typeof parsed.lockPasscode === 'string' && parsed.lockPasscode.trim().length > 0) {
+            state.lockPasscode = parsed.lockPasscode.trim();
+          }
+        }
+        if (!options.skipSave) {
+          savePersistentState();
+        }
+        return true;
+      }
+
+      function loadPersistentState() {
+        const hashConfig = decodeConfigFromHash();
+        if (hashConfig) {
+          applyImportedConfig(hashConfig, { skipSave: true });
+          return;
+        }
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          applyImportedConfig(JSON.parse(raw), { skipSave: true });
+        } catch (e) {
+          // 破損時はデフォルト維持
+        }
+      }
+
+      // ユーティリティ関数
+      function normalizeText(str) {
+        return String(str || '')
+          .trim()
+          .toLowerCase()
+          .replace(/[ァ-ヶ]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60))
+          .replace(/[Ａ-Ｚａ-ｚ０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatCO2(val) {
+        if (val >= 100) return val.toFixed(1);
+        if (val > 0 && val < 0.01) return val.toFixed(3);
+        return val.toFixed(2);
+      }
+
+      // ==========================================
+      // 5. CFP計算ロジック
+      // ==========================================
+      function getItemCO2(item, qty) {
+        if (!item || !qty || qty <= 0) return 0;
+        const base = item.baseAmount || 1;
+        return (qty / base) * item.co2PerBase;
+      }
+
+      function calculateSummary(quantitiesObj) {
+        const categoryTotals = { food: 0, transport: 0, living: 0, goods: 0 };
+        const activeItems = [];
+
+        getAllItems().forEach(item => {
+          const qty = Number(quantitiesObj[item.id]) || 0;
+          if (qty > 0) {
+            const co2 = getItemCO2(item, qty);
+            const cat = categoryTotals[item.category] !== undefined ? item.category : 'food';
+            categoryTotals[cat] += co2;
+            activeItems.push({
+              id: item.id,
+              name: item.name,
+              emoji: item.emoji || '⭐',
+              category: cat,
+              amountLabel: `${qty}${item.unit}`,
+              co2
+            });
+          }
+        });
+
+        activeItems.sort((a, b) => b.co2 - a.co2);
+        const total = Object.values(categoryTotals).reduce((s, v) => s + v, 0);
+        return { total, categoryTotals, activeItems };
+      }
+
+      function getPresetTotalCO2(preset) {
+        return calculateSummary(preset.values || {}).total;
+      }
+
+      // ==========================================
+      // 6. 授業テーマの自動作成ロジック
+      // ==========================================
+      function generateAutoThemeTitle() {
+        const selectedRaw = state.selectedPresetIds.map(id => findPresetById(id)).filter(Boolean);
+        const chosen = [];
+        selectedRaw.forEach(p => {
+          if (p.type === 'pack') {
+            getPackMembers(p).forEach(m => chosen.push({ ...m, tag: p.tag, region: m.region || p.region }));
+          } else {
+            chosen.push(p);
+          }
+        });
+
+        if (chosen.length > 0) {
+          const cats = new Set();
+          const regions = new Set();
+          let hasBento = false;
+          let hasCustom = false;
+
+          chosen.forEach(p => {
+            if (p.primaryCat) cats.add(p.primaryCat);
+            if (p.region && p.region !== '全国') regions.add(p.region);
+            if (/弁当|定食|丼|焼き|鍋|ジンギスカン|ひつまぶし/.test(p.name)) hasBento = true;
+            if (p.tag === 'custom') hasCustom = true;
+          });
+
+          if (cats.size === 1) {
+            const only = [...cats][0];
+            if (only === 'food') {
+              if (regions.size === 1) return `🗾 ${[...regions][0]}グルメとお肉のCFP探究`;
+              if (regions.size > 1 || selectedRaw.some(p => p.region === '全国')) return '🗾 各地のご当地グルメと食のCFP比較';
+              return hasBento ? '🍱 お弁当・食事のCFP比較' : '🍽️ 食生活とCFP探究';
+            }
+            if (only === 'transport') return '🚅 修学旅行・移動手段のCFP比較';
+            if (only === 'living') return '🏠 1日のくらしと省エネのCFP探究';
+            if (only === 'goods') return '🛍️ モノ・買い物のCFP比較';
+          }
+
+          if (cats.has('food') && cats.has('transport') && cats.size === 2) {
+            return '🧭 食と移動のカーボンフットプリント比較';
+          }
+          if (hasCustom) {
+            return '✨ オリジナル授業：くらしと食のCFP探究';
+          }
+          return '🌍 くらしと食の総合CFP比較';
+        }
+
+        const current = calculateSummary(state.quantities);
+        const activeCats = Object.entries(current.categoryTotals).filter(([, v]) => v > 0).map(([k]) => k);
+        if (activeCats.length === 1) {
+          if (activeCats[0] === 'food') return '🍱 お弁当・食事のCFP比較';
+          if (activeCats[0] === 'transport') return '🚅 移動手段のCFP比較';
+          if (activeCats[0] === 'living') return '🏠 くらしと電気のCFP比較';
+          if (activeCats[0] === 'goods') return '🛍️ モノ・買い物のCFP比較';
+        }
+        return '🌍 カーボンフットプリント（CFP）をくらべよう';
+      }
+
+      function renderHeader() {
+        const titleEl = document.getElementById('theme-title-text');
+        const badgeEl = document.getElementById('theme-mode-badge');
+        const lockInd = document.getElementById('teacher-lock-indicator');
+
+        if (state.themeMode === 'manual' && state.manualThemeTitle.trim()) {
+          titleEl.textContent = state.manualThemeTitle.trim();
+          badgeEl.textContent = '手動設定';
+          badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 shrink-0';
+        } else {
+          titleEl.textContent = generateAutoThemeTitle();
+          badgeEl.textContent = '自動作成';
+          badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+        }
+
+        lockInd.classList.toggle('hidden', state.lockMode === 'none');
+      }
+
+      // ==========================================
+      // 7. 生徒用メイン画面の描画
+      // ==========================================
+      function createStudentPresetButton(preset, isCustomStyle) {
+        const total = getPresetTotalCO2(preset);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `min-w-[140px] max-w-[230px] flex-grow sm:flex-grow-0 text-left px-3 py-2 min-h-[54px] rounded-xl border transition shadow-xs flex flex-col justify-between gap-1 ${
+          isCustomStyle
+            ? 'border-amber-300 bg-amber-50/70 hover:bg-amber-100/80'
+            : 'border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-400'
+        }`;
+        btn.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5 w-full">
+            <span class="text-sm font-extrabold text-slate-900 truncate flex items-center gap-1">
+              <span>${preset.emoji || '⭐'}</span>
+              <span class="truncate">${escapeHtml(preset.name)}</span>
+            </span>
+            <span class="text-[11px] font-extrabold text-emerald-700 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full shrink-0 tabular-nums">
+              ${formatCO2(total)}kg
+            </span>
+          </div>
+          <div class="text-[10px] text-slate-500 truncate w-full">${escapeHtml(preset.sub || '')}</div>
+        `;
+        btn.addEventListener('click', () => applyPreset(preset));
+        return btn;
+      }
+
+      function renderActivePresetBar() {
+        const barEl = document.getElementById('active-preset-bar');
+        const countBadge = document.getElementById('active-preset-count-badge');
+
+        const chosen = state.selectedPresetIds.map(id => findPresetById(id)).filter(Boolean);
+        if (chosen.length !== state.selectedPresetIds.length) {
+          state.selectedPresetIds = chosen.map(p => p.id);
+          savePersistentState();
+        }
+
+        barEl.innerHTML = '';
+
+        if (chosen.length === 0) {
+          countBadge.textContent = '0件表示';
+          barEl.innerHTML = `
+            <div class="w-full text-xs text-slate-500 bg-slate-50 border border-dashed border-slate-300 rounded-xl px-4 py-3">
+              表示するプリセットが選ばれていません。右上の<strong>「👨‍🏫 教師用設定」</strong>から1つ1つ（またはまとめパックで）選択できます。
+            </div>
+          `;
+          return;
+        }
+
+        let displayedButtonCount = 0;
+
+        chosen.forEach(preset => {
+          if (preset.type === 'pack') {
+            const members = getPackMembers(preset);
+            if (members.length === 0) return;
+
+            // まとめパックはグループ見出し付きで、中の項目を1つ1つ独立したボタンとして展開表示
+            const groupWrap = document.createElement('div');
+            groupWrap.className = `w-full rounded-xl border p-2.5 space-y-2 ${
+              preset.tag === 'custom'
+                ? 'border-amber-200 bg-amber-50/30'
+                : 'border-emerald-200 bg-emerald-50/30'
+            }`;
+            groupWrap.innerHTML = `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-extrabold ${preset.tag === 'custom' ? 'text-amber-900' : 'text-emerald-900'} flex items-center gap-1">
+                  <span>${preset.emoji || '📦'}</span>
+                  <span>${escapeHtml(preset.name)}</span>
+                </span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                  ${members.length}項目を1つ1つ表示中
+                </span>
+              </div>
+              <div class="pack-buttons-row flex flex-wrap items-stretch gap-2"></div>
+            `;
+            const row = groupWrap.querySelector('.pack-buttons-row');
+            members.forEach(member => {
+              row.appendChild(createStudentPresetButton(member, preset.tag === 'custom'));
+              displayedButtonCount++;
+            });
+            barEl.appendChild(groupWrap);
+          } else {
+            barEl.appendChild(createStudentPresetButton(preset, preset.tag === 'custom'));
+            displayedButtonCount++;
+          }
+        });
+
+        countBadge.textContent = `${displayedButtonCount}件表示`;
+      }
+
+      function applyPreset(preset, forceMode = null, silent = false) {
+        if (!preset) return;
+        const target = forceMode || state.presetTargetMode || 'current';
+        const nextQuantities = {};
+        getAllItems().forEach(item => { nextQuantities[item.id] = 0; });
+        Object.entries(preset.values || {}).forEach(([id, val]) => {
+          if (findItemById(id)) {
+            nextQuantities[id] = Number(val) || 0;
+          }
+        });
+
+        if (target === 'A' || target === 'B') {
+          const summary = calculateSummary(nextQuantities);
+          const planData = {
+            name: preset.name,
+            total: summary.total,
+            activeItems: summary.activeItems,
+            quantities: nextQuantities
+          };
+          if (target === 'A') {
+            state.planA = planData;
+            document.getElementById('plan-a-name-input').value = preset.name;
+          } else {
+            state.planB = planData;
+            document.getElementById('plan-b-name-input').value = preset.name;
+          }
+          renderComparison();
+          if (!silent) showToast(`「${preset.name}」をプラン${target}にセットしました`);
+          return;
+        }
+
+        state.quantities = nextQuantities;
+        state.currentLabel = preset.name;
+        if (preset.primaryCat && ['food', 'transport', 'living', 'goods'].includes(preset.primaryCat)) {
+          state.activeTab = preset.primaryCat;
+        }
+        renderCategoryTabs();
+        renderItemList();
+        renderDashboard();
+        renderHeader();
+        if (!silent) showToast(`「${preset.name}」を読み込みました`);
+      }
+
+      function renderCategoryTabs() {
+        const tabsEl = document.getElementById('category-tabs');
+        tabsEl.innerHTML = '';
+
+        CATEGORIES.forEach(cat => {
+          const active = state.activeTab === cat.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('role', 'tab');
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+          btn.className = `px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1 ${
+            active
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`;
+          const countLabel = cat.id === 'custom_tab' ? `(${state.customItemDefs.length})` : '';
+          btn.innerHTML = `<span>${cat.icon}</span><span class="truncate">${cat.label}${countLabel}</span>`;
+          btn.addEventListener('click', () => {
+            state.activeTab = cat.id;
+            renderCategoryTabs();
+            renderItemList();
+          });
+          tabsEl.appendChild(btn);
+        });
+      }
+
+      function renderItemList() {
+        const container = document.getElementById('items-container');
+        container.innerHTML = '';
+
+        const items = state.activeTab === 'custom_tab'
+          ? state.customItemDefs
+          : BASE_ITEMS.filter(i => i.category === state.activeTab);
+
+        if (items.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-10 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-300 space-y-2">
+              <div class="text-2xl">✨</div>
+              <p class="text-sm font-bold text-slate-700">カスタム項目はまだ作成されていません</p>
+              <p class="text-xs text-slate-500">右上の<strong>「👨‍🏫 教師用設定」→「✨ カスタム項目を作成」</strong>から新しい項目を追加できます。</p>
+            </div>
+          `;
+          return;
+        }
+
+        items.forEach(item => {
+          const qty = Number(state.quantities[item.id]) || 0;
+          const co2 = getItemCO2(item, qty);
+          const step = item.step || 1;
+          const max = Math.max(item.max || 10, qty);
+
+          const card = document.createElement('div');
+          card.className = `rounded-2xl border p-3.5 transition ${
+            qty > 0
+              ? 'border-emerald-300 bg-emerald-50/40 shadow-xs'
+              : 'border-slate-200 bg-white hover:border-slate-300'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-lg leading-none">${item.emoji || '⭐'}</span>
+                  <span class="text-sm font-extrabold text-slate-900">${escapeHtml(item.name)}</span>
+                  <span class="text-[11px] font-semibold text-slate-500">(${item.baseAmount || 1}${escapeHtml(item.unit)} = ${formatCO2(item.co2PerBase)}kg)</span>
+                </div>
+                ${item.note ? `<p class="text-[11px] text-slate-500 mt-0.5 leading-snug">${escapeHtml(item.note)}</p>` : ''}
+              </div>
+              <div class="text-right shrink-0">
+                <div data-co2-display class="text-sm font-extrabold tabular-nums ${qty > 0 ? 'text-emerald-700' : 'text-slate-400'}">
+                  ${formatCO2(co2)} <span class="text-[11px] font-bold">kg</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              <button type="button" data-dec="${item.id}" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-lg flex items-center justify-center shrink-0 transition">−</button>
+              <input type="range" min="0" max="${max}" step="${step}" value="${qty}" data-range="${item.id}" class="flex-1 min-w-0">
+              <button type="button" data-inc="${item.id}" class="w-10 h-10 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-extrabold text-lg flex items-center justify-center shrink-0 transition">＋</button>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="any" value="${qty}" data-num="${item.id}" class="no-spin w-16 px-2 py-1.5 min-h-[40px] rounded-xl border border-slate-300 bg-white text-right text-sm font-extrabold text-slate-800 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <span class="text-xs font-bold text-slate-600 w-7">${escapeHtml(item.unit)}</span>
+              </div>
+            </div>
+          `;
+
+          const rangeEl = card.querySelector('[data-range]');
+          const numEl = card.querySelector('[data-num]');
+          const co2DisplayEl = card.querySelector('[data-co2-display]');
+
+          // スライド操作が途切れないよう、リスト全体を再生成せず該当カードのみを更新する
+          const updateQty = nextVal => {
+            const cleaned = Math.max(0, Math.round((Number(nextVal) || 0) * 1000) / 1000);
+            state.quantities[item.id] = cleaned;
+            state.currentLabel = 'カスタム調整中';
+
+            const nextMax = Math.max(item.max || 10, cleaned);
+            if (Number(rangeEl.max) !== nextMax) {
+              rangeEl.max = String(nextMax);
+            }
+            rangeEl.value = String(cleaned);
+            if (document.activeElement !== numEl) {
+              numEl.value = String(cleaned);
+            }
+
+            const nextCo2 = getItemCO2(item, cleaned);
+            co2DisplayEl.innerHTML = `${formatCO2(nextCo2)} <span class="text-[11px] font-bold">kg</span>`;
+            co2DisplayEl.className = `text-sm font-extrabold tabular-nums ${cleaned > 0 ? 'text-emerald-700' : 'text-slate-400'}`;
+            card.className = `rounded-2xl border p-3.5 transition ${
+              cleaned > 0
+                ? 'border-emerald-300 bg-emerald-50/40 shadow-xs'
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`;
+
+            renderDashboard();
+            renderHeader();
+          };
+
+          card.querySelector('[data-dec]').addEventListener('click', () => {
+            const cur = Number(state.quantities[item.id]) || 0;
+            updateQty(cur - step);
+          });
+          card.querySelector('[data-inc]').addEventListener('click', () => {
+            const cur = Number(state.quantities[item.id]) || 0;
+            updateQty(cur + step);
+          });
+          rangeEl.addEventListener('input', e => updateQty(e.target.value));
+          numEl.addEventListener('input', e => {
+            if (e.target.value !== '') updateQty(e.target.value);
+          });
+          numEl.addEventListener('change', e => {
+            updateQty(e.target.value);
+            numEl.value = String(state.quantities[item.id]);
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      function renderDashboard() {
+        const summary = calculateSummary(state.quantities);
+        const total = summary.total;
+
+        document.getElementById('active-label-badge').textContent = state.currentLabel || '未選択';
+        document.getElementById('total-kg').textContent = formatCO2(total);
+        document.getElementById('total-g').textContent = Math.round(total * 1000).toLocaleString('ja-JP');
+
+        // わかりやすい換算（スギの木1本：年間約8.8kg吸収→1日約0.0241kg、ガソリン車：0.13kg/km、スマホ充電：0.006kg/回）
+        const treeDays = total / (8.8 / 365);
+        const carKm = total / 0.13;
+        const phoneCharges = total / 0.006;
+
+        document.getElementById('equiv-tree-days').textContent =
+          treeDays >= 365 ? `${(treeDays / 365).toFixed(1)} 年分` : `${Math.round(treeDays).toLocaleString('ja-JP')} 日分`;
+        document.getElementById('equiv-car').textContent = `${carKm.toFixed(1)} km`;
+        document.getElementById('equiv-phone').textContent = `${Math.round(phoneCharges).toLocaleString('ja-JP')} 回`;
+
+        // カテゴリー別の積み上げ棒グラフ＆凡例
+        const stackedBar = document.getElementById('category-stacked-bar');
+        const legendEl = document.getElementById('category-legend');
+        stackedBar.innerHTML = '';
+        legendEl.innerHTML = '';
+
+        const mainCats = CATEGORIES.filter(c => c.id !== 'custom_tab');
+        mainCats.forEach(cat => {
+          const val = summary.categoryTotals[cat.id] || 0;
+          const pct = total > 0 ? (val / total) * 100 : 0;
+          if (pct > 0) {
+            const seg = document.createElement('div');
+            seg.className = `${cat.bgClass} h-full transition-all duration-300`;
+            seg.style.width = `${pct}%`;
+            seg.title = `${cat.label}: ${formatCO2(val)}kg (${pct.toFixed(0)}%)`;
+            stackedBar.appendChild(seg);
+          }
+
+          const leg = document.createElement('div');
+          leg.className = 'flex items-center justify-between gap-1 bg-slate-50 rounded-lg px-2 py-1 border border-slate-100';
+          leg.innerHTML = `
+            <span class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full ${cat.bgClass} shrink-0"></span>
+              <span class="font-bold text-slate-700 truncate">${cat.label}</span>
+            </span>
+            <span class="font-extrabold text-slate-800 tabular-nums shrink-0">${formatCO2(val)}kg</span>
+          `;
+          legendEl.appendChild(leg);
+        });
+
+        // 項目別の内訳バー
+        document.getElementById('selected-count').textContent = `${summary.activeItems.length}項目`;
+        const breakdownEl = document.getElementById('item-breakdown-bars');
+        breakdownEl.innerHTML = '';
+
+        if (summary.activeItems.length === 0) {
+          breakdownEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">左のパネルから項目やプリセットを選ぶと内訳が表示されます。</p>';
+          return;
+        }
+
+        const maxItemCo2 = summary.activeItems[0].co2 || 1;
+        summary.activeItems.forEach(item => {
+          const catDef = mainCats.find(c => c.id === item.category) || mainCats[0];
+          const pct = Math.max(4, (item.co2 / maxItemCo2) * 100);
+          const row = document.createElement('div');
+          row.className = 'space-y-1';
+          row.innerHTML = `
+            <div class="flex items-center justify-between text-xs gap-2">
+              <span class="font-bold text-slate-700 truncate">${item.emoji} ${escapeHtml(item.name)} <span class="text-slate-400 font-normal">(${escapeHtml(item.amountLabel)})</span></span>
+              <span class="font-extrabold text-slate-900 tabular-nums shrink-0">${formatCO2(item.co2)} kg</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="${catDef.bgClass} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          `;
+          breakdownEl.appendChild(row);
+        });
+
+        // CFPの流れアニメーションへ最新データを連携
+        if (flowAnimator) {
+          flowAnimator.updateData(summary);
+        }
+      }
+
+      // ==========================================
+      // 8. CFPの工程ごとの流れアニメーション（LCAライフサイクル可視化）
+      // ==========================================
+      const flowAnimator = (function () {
+        let canvas = null;
+        let ctx = null;
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        let rafId = null;
+        let paused = false;
+        let lastTime = 0;
+
+        let lastSummary = { total: 0, activeItems: [] };
+        let selectedTargetId = '__all__'; // '__all__' または個別item.id
+        let activePlan = null; // { title, emoji, total, stages: [{ label, sub, icon, color, co2, pct }] }
+
+        // アニメーション進行度：0.0〜4.0が4工程の移動＆積算、4.0〜5.4がトータル強調待機
+        const CYCLE_DURATION = 9.2; // 1周の秒数
+        let animSec = 0;
+        let puffs = []; // 各工程から立ち上るCO2の粒 { x, y, vx, vy, r, alpha, color }
+        let lastStageTriggered = -1;
+
+        const STAGE_COLORS = ['#e11d48', '#f59e0b', '#0ea5e9', '#10b981'];
+
+        // 項目ごとのライフサイクル4工程（学習用LCA目安比率）
+        function getItemLifecycleDef(item) {
+          const id = item.id;
+          const cat = item.category;
+
+          if (id === 'beef') {
+            return [
+              { label: 'えさ・飼育', sub: 'ゲップ(メタン)', icon: '🐄', ratio: 0.80 },
+              { label: '加工・包装', sub: '解体・パック', icon: '🏭', ratio: 0.09 },
+              { label: '輸送・販売', sub: '冷蔵トラック', icon: '🚚', ratio: 0.06 },
+              { label: '調理・ごみ', sub: '焼く・容器', icon: '🍳', ratio: 0.05 }
+            ];
+          }
+          if (id === 'pork') {
+            return [
+              { label: 'えさ・飼育', sub: '飼料・豚舎', icon: '🐷', ratio: 0.62 },
+              { label: '加工・包装', sub: 'カット・包装', icon: '🏭', ratio: 0.15 },
+              { label: '輸送・販売', sub: '冷蔵トラック', icon: '🚚', ratio: 0.13 },
+              { label: '調理・ごみ', sub: '加熱・容器', icon: '🍳', ratio: 0.10 }
+            ];
+          }
+          if (id === 'chicken') {
+            return [
+              { label: 'えさ・飼育', sub: '飼料効率高', icon: '🐔', ratio: 0.58 },
+              { label: '加工・包装', sub: '加工・包装', icon: '🏭', ratio: 0.16 },
+              { label: '輸送・販売', sub: '冷蔵トラック', icon: '🚚', ratio: 0.15 },
+              { label: '調理・ごみ', sub: '揚げる・容器', icon: '🍳', ratio: 0.11 }
+            ];
+          }
+          if (id === 'milk') {
+            return [
+              { label: 'えさ・酪農', sub: '牛のゲップ等', icon: '🐄', ratio: 0.72 },
+              { label: '殺菌・包装', sub: '工場パック', icon: '🏭', ratio: 0.12 },
+              { label: '冷蔵輸送', sub: 'トラック・店', icon: '🚚', ratio: 0.11 },
+              { label: '冷蔵・ごみ', sub: '保管・パック', icon: '🥛', ratio: 0.05 }
+            ];
+          }
+          if (id === 'rice') {
+            return [
+              { label: '稲作・水田', sub: '水田メタン等', icon: '🌾', ratio: 0.68 },
+              { label: '精米・袋詰', sub: '工場加工', icon: '🏭', ratio: 0.10 },
+              { label: '輸送・販売', sub: 'トラック配送', icon: '🚚', ratio: 0.10 },
+              { label: '炊飯・ごみ', sub: '炊く・容器', icon: '🍚', ratio: 0.12 }
+            ];
+          }
+          if (id === 'fish') {
+            return [
+              { label: '漁獲・養殖', sub: '漁船燃料・餌', icon: '🐟', ratio: 0.60 },
+              { label: '加工・冷蔵', sub: '冷凍・包装', icon: '🏭', ratio: 0.16 },
+              { label: '輸送・販売', sub: '保冷輸送', icon: '🚚', ratio: 0.16 },
+              { label: '調理・ごみ', sub: '加熱・容器', icon: '🍳', ratio: 0.08 }
+            ];
+          }
+          if (id === 'veg') {
+            return [
+              { label: '栽培・肥料', sub: '畑・農機', icon: '🌱', ratio: 0.45 },
+              { label: '選別・包装', sub: '袋詰め', icon: '📦', ratio: 0.15 },
+              { label: '輸送・販売', sub: 'トラック配送', icon: '🚚', ratio: 0.28 },
+              { label: '調理・ごみ', sub: '洗う・調理', icon: '🥗', ratio: 0.12 }
+            ];
+          }
+          if (cat === 'food') {
+            return [
+              { label: '生産・栽培', sub: '原料づくり', icon: '🌱', ratio: 0.54 },
+              { label: '加工・包装', sub: '工場・容器', icon: '🏭', ratio: 0.19 },
+              { label: '輸送・販売', sub: '配送・冷蔵', icon: '🚚', ratio: 0.16 },
+              { label: '調理・ごみ', sub: '加熱・廃棄', icon: '🍳', ratio: 0.11 }
+            ];
+          }
+          if (cat === 'transport') {
+            return [
+              { label: '車両・設備', sub: '製造の按分', icon: '🏭', ratio: 0.14 },
+              { label: '燃料・発電', sub: '精製・発電', icon: '⛽', ratio: 0.18 },
+              { label: '走行・運航', sub: '移動中の排出', icon: item.emoji || '🚄', ratio: 0.62 },
+              { label: '整備・廃棄', sub: 'メンテナンス', icon: '🔧', ratio: 0.06 }
+            ];
+          }
+          if (cat === 'living') {
+            return [
+              { label: '機器製造', sub: '家電の製造', icon: '🏭', ratio: 0.08 },
+              { label: '発電・供給', sub: '燃料・送電', icon: '⚡', ratio: 0.22 },
+              { label: '家庭で使用', sub: '電気・ガス', icon: item.emoji || '🏠', ratio: 0.65 },
+              { label: '廃棄・処理', sub: 'リサイクル', icon: '♻️', ratio: 0.05 }
+            ];
+          }
+          return [
+            { label: '原料採取', sub: '綿・石油等', icon: '🌾', ratio: 0.25 },
+            { label: '製造・加工', sub: '工場で生産', icon: '🏭', ratio: 0.50 },
+            { label: '輸送・販売', sub: '船・トラック', icon: '🚢', ratio: 0.15 },
+            { label: '使用・廃棄', sub: '洗濯・焼却', icon: '♻️', ratio: 0.10 }
+          ];
+        }
+
+        function buildPlan(summary, targetId) {
+          const items = summary.activeItems || [];
+          if (items.length === 0) return null;
+
+          // 個別アイテム表示
+          if (targetId !== '__all__') {
+            const target = items.find(x => x.id === targetId);
+            if (target) {
+              const defs = getItemLifecycleDef(target);
+              return {
+                title: `${target.name}（${target.amountLabel}）`,
+                emoji: target.emoji || '⭐',
+                total: target.co2,
+                stages: defs.map((d, i) => ({
+                  label: d.label,
+                  sub: d.sub,
+                  icon: d.icon,
+                  color: STAGE_COLORS[i],
+                  co2: target.co2 * d.ratio,
+                  pct: Math.round(d.ratio * 100)
+                }))
+              };
+            }
+          }
+
+          // 1項目だけ選択中の場合は、その項目の専用工程名で表示
+          if (items.length === 1) {
+            return buildPlan(summary, items[0].id);
+          }
+
+          // 複数項目の合計表示（4工程を合算）
+          const sums = [0, 0, 0, 0];
+          items.forEach(item => {
+            const defs = getItemLifecycleDef(item);
+            defs.forEach((d, i) => { sums[i] += item.co2 * d.ratio; });
+          });
+          const total = summary.total || 0;
+          const allFood = items.every(x => x.category === 'food');
+          const stageMeta = allFood
+            ? [
+                { label: '生産・飼育', sub: 'えさ・ゲップ等', icon: '🌾' },
+                { label: '加工・包装', sub: '工場・パック', icon: '🏭' },
+                { label: '輸送・販売', sub: 'トラック・店', icon: '🚚' },
+                { label: '調理・ごみ', sub: '加熱・廃棄', icon: '🍳' }
+              ]
+            : [
+                { label: '生産・原料', sub: '飼育・採取等', icon: '🌱' },
+                { label: '加工・製造', sub: '工場・発電等', icon: '🏭' },
+                { label: '輸送・移動', sub: '運搬・走行等', icon: '🚚' },
+                { label: '調理・使用', sub: '消費・廃棄', icon: '🏠' }
+              ];
+
+          return {
+            title: state.currentLabel && state.currentLabel !== 'カスタム調整中' ? `${state.currentLabel}（合計）` : '選択項目の合計',
+            emoji: allFood ? '🍱' : '🌍',
+            total,
+            stages: stageMeta.map((m, i) => ({
+              label: m.label,
+              sub: m.sub,
+              icon: m.icon,
+              color: STAGE_COLORS[i],
+              co2: sums[i],
+              pct: total > 0 ? Math.round((sums[i] / total) * 100) : 0
+            }))
+          };
+        }
+
+        function renderItemTabs() {
+          const tabsEl = document.getElementById('flow-item-tabs');
+          if (!tabsEl) return;
+          const items = lastSummary.activeItems || [];
+          tabsEl.innerHTML = '';
+
+          if (items.length === 0) return;
+
+          // 選択中アイテムが消えていたら合計に戻す
+          if (selectedTargetId !== '__all__' && !items.some(x => x.id === selectedTargetId)) {
+            selectedTargetId = '__all__';
+          }
+
+          const tabDefs = [];
+          if (items.length > 1) {
+            tabDefs.push({ id: '__all__', label: `合計 (${formatCO2(lastSummary.total)}kg)`, emoji: '📦' });
+          }
+          items.forEach(item => {
+            tabDefs.push({ id: item.id, label: `${item.name} (${formatCO2(item.co2)}kg)`, emoji: item.emoji || '⭐' });
+          });
+
+          tabDefs.forEach(t => {
+            const isActive = (items.length === 1) ? true : (selectedTargetId === t.id);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition flex items-center gap-1 ${
+              isActive
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+            }`;
+            btn.innerHTML = `<span>${t.emoji}</span><span>${escapeHtml(t.label)}</span>`;
+            btn.addEventListener('click', () => {
+              selectedTargetId = t.id;
+              activePlan = buildPlan(lastSummary, selectedTargetId);
+              replay();
+              renderItemTabs();
+            });
+            tabsEl.appendChild(btn);
+          });
+        }
+
+        function replay() {
+          animSec = 0;
+          lastStageTriggered = -1;
+          puffs = [];
+        }
+
+        function updateData(summary) {
+          lastSummary = summary || { total: 0, activeItems: [] };
+          renderItemTabs();
+          const prevTitle = activePlan ? activePlan.title : '';
+          activePlan = buildPlan(lastSummary, selectedTargetId);
+          if (!activePlan || activePlan.title !== prevTitle) {
+            replay();
+          }
+        }
+
+        function resize() {
+          if (!canvas) return;
+          const wrap = document.getElementById('cfp-flow-wrap');
+          if (!wrap) return;
+          const rect = wrap.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          width = rect.width;
+          height = rect.height;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function spawnPuffs(x, y, color, co2, maxCo2) {
+          const ratio = maxCo2 > 0 ? co2 / maxCo2 : 0.25;
+          const count = Math.max(3, Math.min(18, Math.round(3 + ratio * 15)));
+          for (let i = 0; i < count; i++) {
+            puffs.push({
+              x: x + (Math.random() - 0.5) * 26,
+              y: y - 4 + (Math.random() - 0.5) * 8,
+              vx: (Math.random() - 0.5) * 18,
+              vy: -(20 + Math.random() * 26),
+              r: 3.5 + ratio * 6 + Math.random() * 3.5,
+              alpha: 0.78,
+              color
+            });
+          }
+        }
+
+        function drawRoundRect(x, y, w, h, r) {
+          ctx.beginPath();
+          if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+          else ctx.rect(x, y, w, h);
+        }
+
+        function drawFrame(now) {
+          rafId = requestAnimationFrame(drawFrame);
+          if (!ctx || width <= 0 || height <= 0) return;
+
+          const dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+          lastTime = now;
+
+          ctx.clearRect(0, 0, width, height);
+
+          if (!activePlan || activePlan.total <= 0) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '700 12px "Noto Sans JP", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('左から項目やプリセットを選ぶと、工程ごとのCFPの流れが見えます', width / 2, height / 2);
+            return;
+          }
+
+          if (!paused) {
+            animSec += dt;
+            if (animSec >= CYCLE_DURATION) {
+              animSec = 0;
+              lastStageTriggered = -1;
+            }
+          }
+
+          // 進行タイムライン設計（0〜7.2秒で4工程を順次通過、7.2〜9.2秒はトータル完成表示）
+          const travelSec = 7.2;
+          const stageDur = travelSec / 4; // 1.8秒/工程
+          const stageProgress = Math.min(4, animSec / stageDur); // 0.0 〜 4.0
+          const activeStageIdx = Math.min(3, Math.floor(stageProgress));
+          const inStageT = stageProgress < 4 ? (stageProgress - activeStageIdx) : 1;
+          const isFinished = stageProgress >= 4;
+
+          const padX = 12;
+          const usableW = width - padX * 2;
+          const gap = Math.max(6, Math.min(12, usableW * 0.022));
+          const cardW = (usableW - gap * 3) / 4;
+          const cardTop = 44;
+          const cardH = Math.min(102, Math.max(84, height * 0.42));
+          const trackY = cardTop + cardH + 20;
+
+          const stages = activePlan.stages;
+          const maxStageCo2 = Math.max(...stages.map(s => s.co2), 0.01);
+          const stageCenters = stages.map((_, i) => padX + i * (cardW + gap) + cardW / 2);
+
+          // 各工程の真ん中を通過した瞬間にCO2の雲（パーティクル）を発生
+          if (!paused && !isFinished && activeStageIdx > lastStageTriggered && inStageT >= 0.2) {
+            lastStageTriggered = activeStageIdx;
+            const st = stages[activeStageIdx];
+            spawnPuffs(stageCenters[activeStageIdx], cardTop + 6, st.color, st.co2, maxStageCo2);
+          }
+
+          // 上部タイトル（現在見ている対象）
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 11.5px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`${activePlan.emoji} ${activePlan.title} の流れ`, padX, 8);
+
+          // 右上ステータス（現在どの工程か）
+          const statusTxt = isFinished
+            ? '🏁 トータル完成！'
+            : `ステップ ${activeStageIdx + 1}/4：${stages[activeStageIdx].label}`;
+          ctx.fillStyle = isFinished ? '#059669' : stages[activeStageIdx].color;
+          ctx.font = '800 11px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(statusTxt, width - padX, 8);
+
+          // 1. 立ち上るCO2の雲パーティクルの更新・描画（工程カードの背後にふわっと昇る）
+          for (let i = puffs.length - 1; i >= 0; i--) {
+            const pf = puffs[i];
+            if (!paused) {
+              pf.x += pf.vx * dt;
+              pf.y += pf.vy * dt;
+              pf.r += dt * 4.5;
+              pf.alpha -= dt * 0.62;
+            }
+            if (pf.alpha <= 0) {
+              puffs.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, pf.alpha);
+            ctx.fillStyle = pf.color;
+            ctx.beginPath();
+            ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 2. 4つの工程ステーションカード＋矢印
+          stages.forEach((st, i) => {
+            const x = padX + i * (cardW + gap);
+            const passed = isFinished || i < activeStageIdx;
+            const current = !isFinished && i === activeStageIdx;
+            const revealed = passed || (current && inStageT >= 0.25);
+
+            // 工程間の矢印
+            if (i < 3) {
+              const ax1 = x + cardW + 1;
+              const ax2 = x + cardW + gap - 1;
+              const ay = cardTop + cardH / 2;
+              ctx.save();
+              ctx.strokeStyle = passed ? '#0f172a' : '#cbd5e1';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(ax1, ay);
+              ctx.lineTo(ax2, ay);
+              ctx.stroke();
+              ctx.fillStyle = passed ? '#0f172a' : '#cbd5e1';
+              ctx.beginPath();
+              ctx.moveTo(ax2, ay);
+              ctx.lineTo(ax2 - 4, ay - 3.5);
+              ctx.lineTo(ax2 - 4, ay + 3.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // カード本体
+            ctx.save();
+            drawRoundRect(x, cardTop, cardW, cardH, 10);
+            ctx.fillStyle = current ? st.color + '16' : (passed ? '#ffffff' : '#f8fafc');
+            ctx.fill();
+            ctx.strokeStyle = current ? st.color : (passed ? st.color + '88' : '#e2e8f0');
+            ctx.lineWidth = current ? 2.4 : 1.4;
+            ctx.stroke();
+
+            // 上部カラー帯（工程のCFPの大きさに比例したミニバー）
+            const miniRatio = maxStageCo2 > 0 ? st.co2 / maxStageCo2 : 0;
+            const barFillW = revealed ? Math.max(6, (cardW - 12) * miniRatio) : 0;
+            drawRoundRect(x + 6, cardTop + 6, cardW - 12, 5, 3);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fill();
+            if (barFillW > 0) {
+              drawRoundRect(x + 6, cardTop + 6, barFillW, 5, 3);
+              ctx.fillStyle = st.color;
+              ctx.fill();
+            }
+
+            // アイコン
+            const cx = x + cardW / 2;
+            ctx.font = `${current ? 21 : 18}px "Noto Sans JP", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(st.icon, cx, cardTop + 26);
+
+            // 工程名
+            ctx.fillStyle = '#0f172a';
+            ctx.font = `800 ${cardW < 88 ? 9.5 : 10.5}px "Noto Sans JP", sans-serif`;
+            ctx.fillText(st.label, cx, cardTop + 47);
+
+            // サブ説明
+            ctx.fillStyle = '#64748b';
+            ctx.font = `600 ${cardW < 88 ? 8 : 9}px "Noto Sans JP", sans-serif`;
+            ctx.fillText(st.sub, cx, cardTop + 60);
+
+            // この工程のCFP値と割合
+            if (revealed) {
+              ctx.fillStyle = st.color;
+              ctx.font = `800 ${cardW < 88 ? 10.5 : 12}px "Noto Sans JP", sans-serif`;
+              ctx.fillText(`+${formatCO2(st.co2)}kg`, cx, cardTop + cardH - 20);
+
+              ctx.fillStyle = '#475569';
+              ctx.font = '700 9px "Noto Sans JP", sans-serif';
+              ctx.fillText(`(${st.pct}%)`, cx, cardTop + cardH - 8);
+            } else {
+              ctx.fillStyle = '#cbd5e1';
+              ctx.font = '700 11px "Noto Sans JP", sans-serif';
+              ctx.fillText('---', cx, cardTop + cardH - 16);
+            }
+            ctx.restore();
+          });
+
+          // 3. 進行トラック（左→右に動くアイテムアイコン）
+          const trackLeft = stageCenters[0];
+          const trackRight = stageCenters[3];
+          ctx.save();
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(trackLeft, trackY);
+          ctx.lineTo(trackRight, trackY);
+          ctx.stroke();
+
+          // 移動体の現在X座標
+          let carrierX = trackRight;
+          if (!isFinished) {
+            const norm = Math.min(1, stageProgress / 3.4);
+            carrierX = trackLeft + (trackRight - trackLeft) * norm;
+          }
+
+          // 進行済みトラックのハイライト
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(trackLeft, trackY);
+          ctx.lineTo(carrierX, trackY);
+          ctx.stroke();
+
+          // 各工程の節目ドット
+          stageCenters.forEach((sx, i) => {
+            const reached = isFinished || carrierX >= sx - 2;
+            ctx.beginPath();
+            ctx.arc(sx, trackY, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = reached ? stages[i].color : '#cbd5e1';
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          });
+
+          // 移動するアイテムバッジ
+          ctx.beginPath();
+          ctx.arc(carrierX, trackY, 12, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = isFinished ? '#059669' : stages[activeStageIdx].color;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.font = '13px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(activePlan.emoji, carrierX, trackY + 0.5);
+          ctx.restore();
+
+          // 4. 下部：リアルタイム累計トータルCFPバー（工程ごとに色分けして積み上がる）
+          let cumCo2 = 0;
+          const stageFillFracs = stages.map((st, i) => {
+            let f = 0;
+            if (isFinished || i < activeStageIdx) f = 1;
+            else if (i === activeStageIdx) f = Math.max(0, Math.min(1, (inStageT - 0.15) / 0.75));
+            cumCo2 += st.co2 * f;
+            return f;
+          });
+
+          const barTop = trackY + 20;
+          const barH = 22;
+          const barW = usableW;
+
+          ctx.save();
+          // 累計テキスト（左：見出し、右：現在累計 / トータル）
+          ctx.fillStyle = '#334155';
+          ctx.font = '800 10.5px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('トータルCFP（工程ごとの積み上げ）', padX, barTop - 3);
+
+          ctx.fillStyle = isFinished ? '#059669' : '#0f172a';
+          ctx.font = '800 12.5px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(`${formatCO2(cumCo2)} / ${formatCO2(activePlan.total)} kg-CO₂e`, width - padX, barTop - 2);
+
+          // バー背景
+          drawRoundRect(padX, barTop, barW, barH, 8);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fill();
+
+          // 色分け積み上げセグメント
+          ctx.save();
+          drawRoundRect(padX, barTop, barW, barH, 8);
+          ctx.clip();
+          let curX = padX;
+          stages.forEach((st, i) => {
+            const w = activePlan.total > 0 ? (st.co2 * stageFillFracs[i] / activePlan.total) * barW : 0;
+            if (w > 0.5) {
+              ctx.fillStyle = st.color;
+              ctx.fillRect(curX, barTop, w, barH);
+              if (w >= 38) {
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '800 9.5px "Noto Sans JP", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`${formatCO2(st.co2)}kg`, curX + w / 2, barTop + barH / 2);
+              }
+              curX += w;
+            }
+          });
+          ctx.restore();
+
+          // バー枠線
+          drawRoundRect(padX, barTop, barW, barH, 8);
+          ctx.strokeStyle = isFinished ? '#059669' : '#cbd5e1';
+          ctx.lineWidth = isFinished ? 2 : 1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function init() {
+          canvas = document.getElementById('cfp-flow-canvas');
+          if (!canvas) return;
+          ctx = canvas.getContext('2d');
+          resize();
+          window.addEventListener('resize', resize);
+
+          const toggleBtn = document.getElementById('btn-toggle-flow-anim');
+          if (toggleBtn) {
+            toggleBtn.addEventListener('click', () => {
+              paused = !paused;
+              toggleBtn.textContent = paused ? '▶ 再生' : '⏸ 停止';
+            });
+          }
+
+          const replayBtn = document.getElementById('btn-replay-flow-anim');
+          if (replayBtn) {
+            replayBtn.addEventListener('click', () => {
+              paused = false;
+              if (toggleBtn) toggleBtn.textContent = '⏸ 停止';
+              replay();
+            });
+          }
+
+          if (!rafId) {
+            rafId = requestAnimationFrame(drawFrame);
+          }
+        }
+
+        return { init, updateData, resize };
+      })();
+
+      // ==========================================
+      // 9. 比較モード（プランA vs プランB）
+      // ==========================================
+      // 8. 比較モード（プランA vs プランB）
+      // ==========================================
+      function saveCurrentToPlan(slot) {
+        const summary = calculateSummary(state.quantities);
+        if (summary.activeItems.length === 0) {
+          showToast('比較する項目を1つ以上選んでください', 'warn');
+          return;
+        }
+        const inputEl = document.getElementById(slot === 'A' ? 'plan-a-name-input' : 'plan-b-name-input');
+        const defaultName = state.currentLabel && state.currentLabel !== '未選択' ? state.currentLabel : `プラン${slot}`;
+        const name = inputEl.value.trim() || defaultName;
+        inputEl.value = name;
+
+        const planObj = {
+          name,
+          total: summary.total,
+          activeItems: summary.activeItems,
+          quantities: { ...state.quantities }
+        };
+        if (slot === 'A') state.planA = planObj;
+        else state.planB = planObj;
+
+        renderComparison();
+        showToast(`「${name}」をプラン${slot}に保存しました`);
+      }
+
+      function renderComparison() {
+        const contentA = document.getElementById('plan-a-content');
+        const contentB = document.getElementById('plan-b-content');
+        const resultBox = document.getElementById('comparison-result-box');
+
+        if (state.planA) {
+          contentA.innerHTML = `
+            <div class="text-lg font-extrabold text-slate-900 tabular-nums">${formatCO2(state.planA.total)} <span class="text-xs font-bold">kg</span></div>
+            <div class="text-[10px] text-slate-500 truncate">${state.planA.activeItems.slice(0, 2).map(x => x.name).join('・')}${state.planA.activeItems.length > 2 ? ' 他' : ''}</div>
+          `;
+        } else {
+          contentA.textContent = '未保存';
+        }
+
+        if (state.planB) {
+          contentB.innerHTML = `
+            <div class="text-lg font-extrabold text-emerald-700 tabular-nums">${formatCO2(state.planB.total)} <span class="text-xs font-bold">kg</span></div>
+            <div class="text-[10px] text-slate-500 truncate">${state.planB.activeItems.slice(0, 2).map(x => x.name).join('・')}${state.planB.activeItems.length > 2 ? ' 他' : ''}</div>
+          `;
+        } else {
+          contentB.textContent = '未保存';
+        }
+
+        if (!state.planA || !state.planB) {
+          resultBox.classList.add('hidden');
+          return;
+        }
+
+        resultBox.classList.remove('hidden');
+        const nameA = state.planA.name || 'プランA';
+        const nameB = state.planB.name || 'プランB';
+        const valA = state.planA.total;
+        const valB = state.planB.total;
+        const maxVal = Math.max(valA, valB, 0.01);
+
+        document.getElementById('bar-label-a').textContent = nameA;
+        document.getElementById('bar-val-a').textContent = `${formatCO2(valA)} kg`;
+        document.getElementById('bar-fill-a').style.width = `${Math.max(4, (valA / maxVal) * 100)}%`;
+
+        document.getElementById('bar-label-b').textContent = nameB;
+        document.getElementById('bar-val-b').textContent = `${formatCO2(valB)} kg`;
+        document.getElementById('bar-fill-b').style.width = `${Math.max(4, (valB / maxVal) * 100)}%`;
+
+        const diff = Math.abs(valA - valB);
+        const msgEl = document.getElementById('comparison-message');
+        if (diff < 0.005) {
+          msgEl.textContent = `⚖️「${nameA}」と「${nameB}」はほぼ同じ排出量です。`;
+        } else if (valB < valA) {
+          const pct = valA > 0 ? ((diff / valA) * 100).toFixed(0) : 0;
+          msgEl.textContent = `🌱「${nameB}」の方が ${formatCO2(diff)} kg（約${pct}%）少ないです！`;
+        } else {
+          const pct = valB > 0 ? ((diff / valB) * 100).toFixed(0) : 0;
+          msgEl.textContent = `🌱「${nameA}」の方が ${formatCO2(diff)} kg（約${pct}%）少ないです！`;
+        }
+
+        const carDiff = (diff / 0.13).toFixed(1);
+        const treeDiff = Math.round(diff / (8.8 / 365));
+        document.getElementById('comparison-diff-equiv').textContent =
+          `💡 この差（${formatCO2(diff)}kg）は、ガソリン車 約${carDiff}km走行分・スギの木1本の約${treeDiff}日分のCO₂吸収量に相当します。`;
+      }
+
+      // ==========================================
+      // 9. 教師用設定画面（4タブ・ロック解除）
+      // ==========================================
+      function requestOpenTeacherModal() {
+        if (state.lockMode === 'none') {
+          openTeacherModalDirect();
+          return;
+        }
+        const lockModal = document.getElementById('lock-modal');
+        const lpUi = document.getElementById('lock-longpress-ui');
+        const pcUi = document.getElementById('lock-passcode-ui');
+        const pcErr = document.getElementById('unlock-passcode-error');
+        const pcInput = document.getElementById('unlock-passcode-input');
+
+        lpUi.classList.add('hidden');
+        pcUi.classList.add('hidden');
+        pcErr.classList.add('hidden');
+        pcInput.value = '';
+
+        if (state.lockMode === 'longpress') {
+          lpUi.classList.remove('hidden');
+        } else {
+          pcUi.classList.remove('hidden');
+          setTimeout(() => pcInput.focus(), 50);
+        }
+        lockModal.classList.remove('hidden');
+      }
+
+      function openTeacherModalDirect() {
+        document.getElementById('teacher-modal').classList.remove('hidden');
+        switchTeacherTab(state.teacherActiveTab || 'select');
+      }
+
+      function switchTeacherTab(tabId) {
+        state.teacherActiveTab = tabId;
+        document.querySelectorAll('.teacher-tab-btn').forEach(btn => {
+          const active = btn.dataset.ttab === tabId;
+          btn.className = `teacher-tab-btn px-3 py-2.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-extrabold transition flex items-center justify-center gap-1.5 ${
+            active
+              ? 'bg-sky-600 text-white shadow-sm'
+              : 'bg-white text-slate-700 hover:bg-slate-50 border border-slate-200'
+          }`;
+        });
+
+        document.querySelectorAll('.teacher-panel').forEach(panel => {
+          panel.classList.toggle('hidden', panel.id !== `ttab-panel-${tabId}`);
+        });
+
+        if (tabId === 'select') renderTeacherPresetSelectTab();
+        else if (tabId === 'custom_items') {
+          renderTeacherDBCandidates(document.getElementById('t-db-search-input').value);
+          renderTeacherCustomItemsList();
+        } else if (tabId === 'create_preset') renderTeacherCreatePresetTab();
+        else if (tabId === 'theme_settings') renderTeacherThemeSettingsTab();
+      }
+
+      // --- タブ①：プリセット選択 ---
+      function getFilteredTeacherPresets() {
+        const q = normalizeText(document.getElementById('t-preset-search').value);
+        return getAllPresets().filter(p => {
+          if (state.teacherPresetFilter !== 'all' && p.tag !== state.teacherPresetFilter) return false;
+          if (!q) return true;
+          return normalizeText(`${p.name} ${p.sub || ''} ${p.region || ''}`).includes(q);
+        });
+      }
+
+      function renderTeacherPresetSelectTab() {
+        const filterBar = document.getElementById('t-preset-filter-bar');
+        filterBar.innerHTML = '';
+        PRESET_FILTERS.forEach(f => {
+          const active = state.teacherPresetFilter === f.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition ${
+            active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`;
+          const countSuffix = f.id === 'custom' ? ` (${state.customPresets.length})` : '';
+          btn.textContent = `${f.label}${countSuffix}`;
+          btn.addEventListener('click', () => {
+            state.teacherPresetFilter = f.id;
+            renderTeacherPresetSelectTab();
+          });
+          filterBar.appendChild(btn);
+        });
+
+        const grid = document.getElementById('t-preset-grid');
+        const list = getFilteredTeacherPresets();
+        grid.innerHTML = '';
+
+        if (list.length === 0) {
+          grid.innerHTML = '<div class="col-span-full text-xs text-slate-400 text-center py-8 bg-white rounded-2xl border border-dashed border-slate-200">該当するプリセットがありません。</div>';
+          return;
+        }
+
+        list.forEach(preset => {
+          const checked = state.selectedPresetIds.includes(preset.id);
+          const isPack = preset.type === 'pack';
+          const members = isPack ? getPackMembers(preset) : [];
+          const total = isPack ? 0 : getPresetTotalCO2(preset);
+          const isCustom = preset.tag === 'custom';
+
+          const card = document.createElement('div');
+          card.className = `rounded-2xl border-2 p-3.5 transition flex flex-col justify-between gap-2.5 ${
+            checked
+              ? 'border-emerald-500 bg-emerald-50/50 shadow-xs'
+              : 'border-slate-200 bg-white hover:border-slate-300'
+          }`;
+
+          const rightBadgeHtml = isPack
+            ? `<span class="text-[11px] font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full shrink-0">${members.length}項目を展開</span>`
+            : `<span class="text-xs font-extrabold text-emerald-700 bg-white border border-slate-200 px-2 py-0.5 rounded-full shrink-0 tabular-nums">${formatCO2(total)}kg</span>`;
+
+          const memberChipsHtml = isPack && members.length > 0
+            ? `<div class="flex flex-wrap gap-1 mt-1.5">
+                ${members.map(m => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">${m.emoji || '⭐'} ${escapeHtml(m.name)}</span>`).join('')}
+               </div>`
+            : '';
+
+          card.innerHTML = `
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" ${checked ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-emerald-600 rounded shrink-0">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="text-sm font-extrabold text-slate-900 truncate">${preset.emoji || '⭐'} ${escapeHtml(preset.name)}</span>
+                  ${rightBadgeHtml}
+                </div>
+                <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${escapeHtml(preset.sub || '')}</p>
+                ${memberChipsHtml}
+              </div>
+            </label>
+            ${isCustom ? `
+              <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 mr-auto">${isPack ? '★ カスタムまとめ' : '★ カスタム'}</span>
+                <button type="button" data-edit-cp="${preset.id}" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700">編集</button>
+                <button type="button" data-del-cp="${preset.id}" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600">削除</button>
+              </div>
+            ` : ''}
+          `;
+
+          card.querySelector('input[type="checkbox"]').addEventListener('change', e => {
+            if (e.target.checked) {
+              if (!state.selectedPresetIds.includes(preset.id)) state.selectedPresetIds.push(preset.id);
+            } else {
+              state.selectedPresetIds = state.selectedPresetIds.filter(id => id !== preset.id);
+            }
+            savePersistentState();
+            renderTeacherPresetSelectTab();
+            renderActivePresetBar();
+            renderHeader();
+          });
+
+          if (isCustom) {
+            card.querySelector('[data-edit-cp]').addEventListener('click', () => loadCustomPresetIntoEditor(preset));
+            card.querySelector('[data-del-cp]').addEventListener('click', () => {
+              state.customPresets = state.customPresets.filter(p => p.id !== preset.id);
+              state.selectedPresetIds = state.selectedPresetIds.filter(id => id !== preset.id);
+              savePersistentState();
+              renderTeacherPresetSelectTab();
+              renderActivePresetBar();
+              renderHeader();
+              showToast(`プリセット「${preset.name}」を削除しました`);
+            });
+          }
+
+          grid.appendChild(card);
+        });
+      }
+
+      // --- タブ②：カスタム項目作成（内蔵DB検索＋AI候補出力） ---
+      function renderTeacherDBCandidates(rawQuery) {
+        const q = normalizeText(rawQuery);
+        document.getElementById('btn-t-db-clear').classList.toggle('hidden', !rawQuery);
+
+        const cardsEl = document.getElementById('t-candidate-cards');
+        const titleEl = document.getElementById('t-candidate-title');
+        const countEl = document.getElementById('t-candidate-count');
+
+        let results = [];
+        if (state.aiCandidates.length > 0) {
+          results = state.aiCandidates;
+          titleEl.textContent = '✨ AIが調べた排出量の目安候補（クリックで下のフォームに自動入力）';
+        } else if (!q) {
+          results = CFP_DATABASE.slice(0, 12);
+          titleEl.textContent = '代表的な候補（クリックすると下の作成フォームに自動入力されます）';
+        } else {
+          results = CFP_DATABASE.filter(item =>
+            normalizeText(`${item.name} ${item.keywords} ${item.note}`).includes(q)
+          );
+          titleEl.textContent = `「${rawQuery.trim()}」の検索候補（クリックで自動入力）`;
+        }
+
+        countEl.textContent = `${results.length}件`;
+        cardsEl.innerHTML = '';
+
+        if (results.length === 0) {
+          cardsEl.innerHTML = `
+            <div class="col-span-full bg-white border border-dashed border-emerald-300 rounded-xl p-4 text-center space-y-1.5">
+              <p class="text-xs font-bold text-slate-700">内蔵データベースに一致する項目がありませんでした。</p>
+              <p class="text-[11px] text-slate-500">右上の<strong>「✨ AIで排出量の候補を調べる」</strong>ボタンを押すか、下のフォームへ直接入力できます。</p>
+            </div>
+          `;
+          return;
+        }
+
+        results.slice(0, 24).forEach(cand => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-left bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-400 rounded-xl p-2.5 transition shadow-xs space-y-1';
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="text-xs font-extrabold text-slate-900 truncate">${cand.emoji || '⭐'} ${escapeHtml(cand.name)}</span>
+              <span class="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full shrink-0 tabular-nums">${formatCO2(cand.co2)}kg/${escapeHtml(cand.unit)}</span>
+            </div>
+            <p class="text-[10px] text-slate-500 truncate">${escapeHtml(cand.note || '')}</p>
+          `;
+          btn.addEventListener('click', () => {
+            document.getElementById('t-ci-emoji').value = cand.emoji || '⭐';
+            document.getElementById('t-ci-name').value = cand.name;
+            document.getElementById('t-ci-category').value = ['food', 'transport', 'living', 'goods'].includes(cand.category) ? cand.category : 'food';
+            document.getElementById('t-ci-co2').value = cand.co2;
+            document.getElementById('t-ci-unit').value = cand.unit || '個';
+            document.getElementById('t-ci-note').value = cand.note || '';
+            showToast(`「${cand.name}」の目安値をフォームに入力しました`);
+          });
+          cardsEl.appendChild(btn);
+        });
+      }
+
+      async function fetchAICandidatesForTeacher() {
+        const query = document.getElementById('t-db-search-input').value.trim();
+        if (!query) {
+          showToast('調べたい項目名を入力してください', 'warn');
+          document.getElementById('t-db-search-input').focus();
+          return;
+        }
+
+        const loadingEl = document.getElementById('t-ai-loading');
+        loadingEl.classList.remove('hidden');
+        loadingEl.classList.add('flex');
+
+        try {
+          const apiKey = '';
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+          const prompt = `中学生の理科授業用カーボンフットプリント（CFP）シミュレーターのため、「${query}」のライフサイクルCO2排出量（kg-CO2e）の現実的な学習用目安候補を3つJSON配列で返してください。
+各要素の形式: {"name":"項目名","emoji":"絵文字1文字","category":"food|transport|living|goodsのいずれか","co2":数値(kg-CO2e),"unit":"単位(個/杯/人前/km/時間など)","note":"30文字以内の算出根拠目安"}
+JSON配列のみ出力してください。`;
+
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+
+          if (!res.ok) throw new Error('API unavailable');
+          const data = await res.json();
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+          const parsed = JSON.parse(text);
+          if (!Array.isArray(parsed) || parsed.length === 0) throw new Error('Empty');
+
+          state.aiCandidates = parsed.map(x => ({
+            name: String(x.name || query),
+            emoji: String(x.emoji || '✨'),
+            category: ['food', 'transport', 'living', 'goods'].includes(x.category) ? x.category : 'food',
+            co2: Math.max(0, Number(x.co2) || 0.5),
+            unit: String(x.unit || '個'),
+            note: String(x.note || 'AIによる学習用目安値')
+          }));
+          renderTeacherDBCandidates(query);
+          showToast(`AIから${state.aiCandidates.length}件の候補を取得しました`);
+        } catch (err) {
+          // APIキー未設定・オフライン時のフォールバック候補生成
+          const qNorm = normalizeText(query);
+          const partial = CFP_DATABASE.filter(i =>
+            qNorm.split(/\s+/).some(token => token.length >= 2 && normalizeText(`${i.name} ${i.keywords}`).includes(token))
+          ).slice(0, 3);
+
+          if (partial.length > 0) {
+            state.aiCandidates = partial;
+            renderTeacherDBCandidates(query);
+            showToast('関連する内蔵データ候補を表示しました');
+          } else {
+            state.aiCandidates = [
+              { name: `${query}（標準目安）`, emoji: '✨', category: 'food', co2: 0.80, unit: '個', note: '一般的な加工・輸送を含む学習用目安（調整可）' },
+              { name: `${query}（低排出・地元産）`, emoji: '🌱', category: 'food', co2: 0.35, unit: '個', note: '輸送距離が短い場合の目安（調整可）' },
+              { name: `${query}（高排出・大型/肉類）`, emoji: '🔥', category: 'goods', co2: 3.50, unit: '個', note: '製造エネルギーや原料負荷が高い場合の目安' }
+            ];
+            renderTeacherDBCandidates(query);
+            showToast('参考目安候補を作成しました（数値を調整して保存できます）');
+          }
+        } finally {
+          loadingEl.classList.add('hidden');
+          loadingEl.classList.remove('flex');
+        }
+      }
+
+      function renderTeacherCustomItemsList() {
+        const listEl = document.getElementById('t-custom-items-list');
+        document.getElementById('t-custom-item-count').textContent = `${state.customItemDefs.length}件`;
+        listEl.innerHTML = '';
+
+        if (state.customItemDefs.length === 0) {
+          listEl.innerHTML = '<div class="col-span-full text-xs text-slate-400 text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">まだ作成されたカスタム項目はありません。</div>';
+          return;
+        }
+
+        state.customItemDefs.forEach(item => {
+          const card = document.createElement('div');
+          card.className = 'flex items-center justify-between gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3';
+          card.innerHTML = `
+            <div class="min-w-0 flex-1">
+              <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${item.emoji || '⭐'} ${escapeHtml(item.name)}</div>
+              <div class="text-[11px] text-slate-600 mt-0.5">
+                1${escapeHtml(item.unit)} = <strong class="text-emerald-700">${formatCO2(item.co2PerBase)}kg</strong>
+                ${item.note ? `<span class="text-slate-400 ml-1">／ ${escapeHtml(item.note)}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-edit-ci="${item.id}" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700">編集</button>
+              <button type="button" data-del-ci="${item.id}" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600">削除</button>
+            </div>
+          `;
+
+          card.querySelector('[data-edit-ci]').addEventListener('click', () => {
+            document.getElementById('t-ci-edit-id').value = item.id;
+            document.getElementById('t-ci-emoji').value = item.emoji || '⭐';
+            document.getElementById('t-ci-name').value = item.name;
+            document.getElementById('t-ci-category').value = item.category || 'food';
+            document.getElementById('t-ci-co2').value = item.co2PerBase;
+            document.getElementById('t-ci-unit').value = item.unit || '個';
+            document.getElementById('t-ci-step').value = item.step || 1;
+            document.getElementById('t-ci-max').value = item.max || 10;
+            document.getElementById('t-ci-note').value = item.note || '';
+            document.getElementById('t-ci-form-heading').textContent = `✏️ 「${item.name}」を編集中`;
+            document.getElementById('btn-t-ci-submit').textContent = '✓ 変更を保存';
+            document.getElementById('btn-t-ci-cancel-edit').classList.remove('hidden');
+          });
+
+          card.querySelector('[data-del-ci]').addEventListener('click', () => {
+            state.customItemDefs = state.customItemDefs.filter(x => x.id !== item.id);
+            delete state.quantities[item.id];
+            delete state.presetDraftValues[item.id];
+            delete state.presetDraftNames[item.id];
+            savePersistentState();
+            renderTeacherCustomItemsList();
+            renderCategoryTabs();
+            renderItemList();
+            renderDashboard();
+            showToast(`カスタム項目「${item.name}」を削除しました`);
+          });
+
+          listEl.appendChild(card);
+        });
+      }
+
+      function resetCustomItemForm() {
+        document.getElementById('t-ci-edit-id').value = '';
+        document.getElementById('t-ci-emoji').value = '⭐';
+        document.getElementById('t-ci-name').value = '';
+        document.getElementById('t-ci-co2').value = '';
+        document.getElementById('t-ci-unit').value = '個';
+        document.getElementById('t-ci-step').value = '1';
+        document.getElementById('t-ci-max').value = '10';
+        document.getElementById('t-ci-note').value = '';
+        document.getElementById('t-ci-form-heading').textContent = '📝 カスタム項目を保存する';
+        document.getElementById('btn-t-ci-submit').textContent = '✨ カスタム項目として保存';
+        document.getElementById('btn-t-ci-cancel-edit').classList.add('hidden');
+      }
+
+      // --- タブ③：プリセットを作成（1つ1つ個別作成［デフォルト］／セット作成） ---
+      const PICKER_CATS = [
+        { id: 'all', label: 'すべて' },
+        { id: 'custom_only', label: '★カスタム' },
+        { id: 'food', label: '🍱食事' },
+        { id: 'transport', label: '🚅移動' },
+        { id: 'living', label: '🏠くらし' },
+        { id: 'goods', label: '🛍️モノ' }
+      ];
+
+      function getDefaultIndividualPresetName(item, qty) {
+        if (!item) return '';
+        if (item.baseAmount === 1 && qty === 1 && !['g', 'km', '分', '時間'].includes(item.unit)) {
+          return item.name;
+        }
+        return `${item.name}（${qty}${item.unit}）`;
+      }
+
+      function renderTeacherCreatePresetTab() {
+        // モードラジオの同期
+        document.querySelectorAll('input[name="cp-create-mode"]').forEach(r => {
+          r.checked = r.value === state.presetCreateMode;
+        });
+
+        const packArea = document.getElementById('t-cp-pack-area');
+        const bunArea = document.getElementById('t-cp-bundle-area');
+        const submitBtn = document.getElementById('btn-t-cp-submit');
+        const isEdit = Boolean(document.getElementById('t-cp-edit-id').value);
+
+        if (state.presetCreateMode === 'pack') {
+          packArea.classList.remove('hidden');
+          bunArea.classList.add('hidden');
+          const count = Object.entries(state.presetDraftValues).filter(([id, v]) => findItemById(id) && Number(v) > 0).length;
+          submitBtn.textContent = isEdit
+            ? '✓ まとめプリセットを上書き保存'
+            : (count > 0
+              ? `📦 ${count}項目をまとめプリセットとして登録（生徒画面は1つ1つ表示）`
+              : '📦 まとめプリセットとして登録（生徒画面は1つ1つ表示）');
+          submitBtn.className = 'px-6 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition';
+        } else {
+          packArea.classList.add('hidden');
+          bunArea.classList.remove('hidden');
+          submitBtn.textContent = isEdit ? '✓ 合算メニューを上書き保存' : '🍱 1つの合算メニューとして保存';
+          submitBtn.className = 'px-6 py-2.5 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition';
+        }
+
+        // カテゴリー絞り込みボタン
+        const catBar = document.getElementById('t-cp-picker-cat-bar');
+        catBar.innerHTML = '';
+        PICKER_CATS.forEach(c => {
+          const active = state.presetPickerCat === c.id;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] font-bold transition ${
+            active ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+          }`;
+          btn.textContent = c.id === 'custom_only' ? `${c.label}(${state.customItemDefs.length})` : c.label;
+          btn.addEventListener('click', () => {
+            state.presetPickerCat = c.id;
+            renderTeacherCreatePresetTab();
+          });
+          catBar.appendChild(btn);
+        });
+
+        renderPresetPickerGrid();
+        renderPresetPreviewAreas();
+      }
+
+      function renderPresetPickerGrid() {
+        const grid = document.getElementById('t-cp-picker-grid');
+        const q = normalizeText(document.getElementById('t-cp-picker-search').value);
+
+        // カスタム項目を先頭に並べて見つけやすくする
+        const allItems = [...state.customItemDefs, ...BASE_ITEMS];
+        const filtered = allItems.filter(item => {
+          if (state.presetPickerCat === 'custom_only' && !item.isCustomDef) return false;
+          if (!['all', 'custom_only'].includes(state.presetPickerCat) && item.category !== state.presetPickerCat) return false;
+          if (!q) return true;
+          return normalizeText(`${item.name} ${item.note || ''}`).includes(q);
+        });
+
+        grid.innerHTML = '';
+        if (filtered.length === 0) {
+          grid.innerHTML = '<div class="col-span-full text-xs text-slate-400 text-center py-6 bg-white rounded-xl border border-dashed border-slate-200">該当する項目がありません。</div>';
+          return;
+        }
+
+        filtered.forEach(item => {
+          const isSelected = Number(state.presetDraftValues[item.id]) > 0;
+          const qty = isSelected ? Number(state.presetDraftValues[item.id]) : (item.baseAmount || 1);
+          const co2 = getItemCO2(item, qty);
+
+          const card = document.createElement('div');
+          card.className = `rounded-xl border-2 p-2.5 transition flex flex-col justify-between gap-2 ${
+            isSelected
+              ? 'border-emerald-500 bg-emerald-50/60 shadow-xs'
+              : 'border-slate-200 bg-white hover:border-slate-300'
+          }`;
+
+          card.innerHTML = `
+            <label class="flex items-start gap-2 cursor-pointer select-none">
+              <input type="checkbox" ${isSelected ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-emerald-600 rounded shrink-0">
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-extrabold text-slate-900 flex items-center gap-1 flex-wrap leading-snug">
+                  <span>${item.emoji || '⭐'}</span>
+                  <span class="truncate">${escapeHtml(item.name)}</span>
+                  ${item.isCustomDef ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">カスタム</span>' : ''}
+                </div>
+                <div class="text-[10px] text-slate-500 mt-0.5">
+                  ${item.baseAmount || 1}${escapeHtml(item.unit)} = ${formatCO2(item.co2PerBase)}kg
+                </div>
+              </div>
+            </label>
+            <div class="flex items-center justify-between gap-1.5 pl-7">
+              <div class="flex items-center gap-1">
+                <input type="number" step="any" min="0.1" value="${qty}" ${isSelected ? '' : 'disabled'} class="w-16 px-2 py-1 min-h-[34px] rounded-lg border border-slate-300 bg-white disabled:bg-slate-100 disabled:text-slate-400 text-xs font-extrabold text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <span class="text-[11px] font-bold text-slate-600">${escapeHtml(item.unit)}</span>
+              </div>
+              <span class="text-[11px] font-extrabold tabular-nums ${isSelected ? 'text-emerald-700' : 'text-slate-400'}">
+                ${formatCO2(co2)}kg
+              </span>
+            </div>
+          `;
+
+          const cb = card.querySelector('input[type="checkbox"]');
+          const qtyInput = card.querySelector('input[type="number"]');
+
+          cb.addEventListener('change', () => {
+            if (cb.checked) {
+              const initQty = parseFloat(qtyInput.value) || item.baseAmount || 1;
+              state.presetDraftValues[item.id] = initQty;
+              if (!state.presetDraftNames[item.id]) {
+                state.presetDraftNames[item.id] = getDefaultIndividualPresetName(item, initQty);
+              }
+            } else {
+              delete state.presetDraftValues[item.id];
+              delete state.presetDraftNames[item.id];
+            }
+            renderTeacherCreatePresetTab();
+          });
+
+          qtyInput.addEventListener('change', () => {
+            const nextQty = Math.max(0.1, parseFloat(qtyInput.value) || item.baseAmount || 1);
+            const oldDefault = getDefaultIndividualPresetName(item, state.presetDraftValues[item.id]);
+            state.presetDraftValues[item.id] = nextQty;
+            if (!state.presetDraftNames[item.id] || state.presetDraftNames[item.id] === oldDefault) {
+              state.presetDraftNames[item.id] = getDefaultIndividualPresetName(item, nextQty);
+            }
+            renderTeacherCreatePresetTab();
+          });
+
+          grid.appendChild(card);
+        });
+      }
+
+      function renderPresetPreviewAreas() {
+        const entries = Object.entries(state.presetDraftValues)
+          .map(([id, qty]) => ({ item: findItemById(id), qty: Number(qty) || 0 }))
+          .filter(x => x.item && x.qty > 0);
+
+        document.getElementById('t-cp-selected-badge').textContent = `${entries.length}項目選択中`;
+        document.getElementById('t-cp-ind-count').textContent = `生徒画面に${entries.length}個表示`;
+
+        // 1. まとめプリセット（パック）モードのプレビューカード描画
+        const indContainer = document.getElementById('t-cp-individual-preview');
+        indContainer.innerHTML = '';
+
+        if (entries.length === 0) {
+          indContainer.innerHTML = '<div class="col-span-full text-xs text-slate-500 text-center py-5 bg-white rounded-xl border border-dashed border-emerald-300">上のリストから項目にチェックを入れると、ここに<strong>生徒画面へ1つ1つ並ぶボタンのプレビュー</strong>が表示されます。</div>';
+        } else {
+          entries.forEach(({ item, qty }) => {
+            const co2 = getItemCO2(item, qty);
+            const currentName = state.presetDraftNames[item.id] || getDefaultIndividualPresetName(item, qty);
+
+            const pCard = document.createElement('div');
+            pCard.className = 'bg-amber-50/80 border border-amber-300 rounded-xl p-2.5 shadow-xs space-y-2';
+            pCard.innerHTML = `
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-lg leading-none">${item.emoji || '⭐'}</span>
+                <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-emerald-700 tabular-nums">
+                  ${formatCO2(co2)} kg
+                </span>
+                <button type="button" data-ind-del="${item.id}" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200">✕</button>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">生徒画面のボタン名（編集可）</label>
+                <input type="text" maxlength="32" value="${escapeHtml(currentName)}" class="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs font-extrabold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              </div>
+              <div class="text-[10px] text-slate-500 truncate">内容：${escapeHtml(item.name)} ${qty}${escapeHtml(item.unit)}</div>
+            `;
+
+            pCard.querySelector('input[type="text"]').addEventListener('input', e => {
+              state.presetDraftNames[item.id] = e.target.value;
+            });
+            pCard.querySelector('[data-ind-del]').addEventListener('click', () => {
+              delete state.presetDraftValues[item.id];
+              delete state.presetDraftNames[item.id];
+              renderTeacherCreatePresetTab();
+            });
+            indContainer.appendChild(pCard);
+          });
+        }
+
+        // 2. セット作成モードの合計＆ドラフト一覧描画
+        const total = entries.reduce((sum, x) => sum + getItemCO2(x.item, x.qty), 0);
+        document.getElementById('t-cp-total-preview').textContent = formatCO2(total);
+
+        const listEl = document.getElementById('t-cp-draft-list');
+        listEl.innerHTML = '';
+        if (entries.length === 0) {
+          listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-3 bg-white rounded-xl border border-dashed border-slate-200">上のリストからセットに含める項目をチェックしてください。</p>';
+        } else {
+          entries.forEach(({ item, qty }) => {
+            const co2 = getItemCO2(item, qty);
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5';
+            row.innerHTML = `
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base shrink-0">${item.emoji || '⭐'}</span>
+                <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(item.name)}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs font-extrabold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg tabular-nums">${qty}${escapeHtml(item.unit)}</span>
+                <span class="text-xs font-extrabold text-emerald-700 w-16 text-right tabular-nums">${formatCO2(co2)}kg</span>
+                <button type="button" data-draft-del="${item.id}" class="text-xs font-bold px-2 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100">削除</button>
+              </div>
+            `;
+            row.querySelector('[data-draft-del]').addEventListener('click', () => {
+              delete state.presetDraftValues[item.id];
+              delete state.presetDraftNames[item.id];
+              renderTeacherCreatePresetTab();
+            });
+            listEl.appendChild(row);
+          });
+        }
+      }
+
+      function loadCustomPresetIntoEditor(preset) {
+        document.getElementById('t-cp-edit-id').value = preset.id;
+        state.presetDraftValues = {};
+        state.presetDraftNames = {};
+
+        if (preset.type === 'pack') {
+          state.presetCreateMode = 'pack';
+          document.getElementById('t-cp-pack-emoji').value = preset.emoji || '📦';
+          document.getElementById('t-cp-pack-name').value = preset.name;
+          document.getElementById('t-cp-pack-cat').value = preset.primaryCat || 'food';
+          getPackMembers(preset).forEach(m => {
+            const firstEntry = Object.entries(m.values || {})[0];
+            if (firstEntry) {
+              const [itemId, qty] = firstEntry;
+              state.presetDraftValues[itemId] = Number(qty) || 1;
+              state.presetDraftNames[itemId] = m.name;
+            }
+          });
+          document.getElementById('t-cp-form-heading').textContent = `✏️ まとめプリセット「${preset.name}」を編集中`;
+        } else {
+          state.presetCreateMode = 'bundle';
+          document.getElementById('t-cp-emoji').value = preset.emoji || '⭐';
+          document.getElementById('t-cp-name').value = preset.name;
+          document.getElementById('t-cp-cat').value = preset.primaryCat || 'food';
+          document.getElementById('t-cp-sub').value = preset.sub || '';
+          state.presetDraftValues = { ...(preset.values || {}) };
+          document.getElementById('t-cp-form-heading').textContent = `✏️ プリセット「${preset.name}」を編集中`;
+        }
+        switchTeacherTab('create_preset');
+      }
+
+      function resetCreatePresetForm() {
+        document.getElementById('t-cp-edit-id').value = '';
+        document.getElementById('t-cp-pack-emoji').value = '📦';
+        document.getElementById('t-cp-pack-name').value = '';
+        document.getElementById('t-cp-pack-cat').value = 'food';
+        document.getElementById('t-cp-emoji').value = '🍱';
+        document.getElementById('t-cp-name').value = '';
+        document.getElementById('t-cp-cat').value = 'food';
+        document.getElementById('t-cp-sub').value = '';
+        state.presetDraftValues = {};
+        state.presetDraftNames = {};
+        document.getElementById('t-cp-form-heading').textContent = '🍱 オリジナル授業用プリセットを作成';
+        renderTeacherCreatePresetTab();
+      }
+
+      // --- タブ④：テーマ・授業設定 ---
+      function renderTeacherThemeSettingsTab() {
+        document.getElementById('t-auto-theme-preview').textContent = generateAutoThemeTitle();
+        document.querySelectorAll('input[name="theme-mode"]').forEach(r => {
+          r.checked = r.value === state.themeMode;
+        });
+        document.getElementById('t-manual-theme-input').value = state.manualThemeTitle || '';
+
+        document.querySelectorAll('input[name="lock-mode"]').forEach(r => {
+          r.checked = r.value === state.lockMode;
+        });
+        document.getElementById('t-lock-passcode-input').value = state.lockPasscode || 'admin';
+
+        document.getElementById('t-json-textarea').value = JSON.stringify(getExportableConfig(), null, 2);
+      }
+
+      // ==========================================
+      // 10. 全画面表示（iPad第8世代最適化）
+      // ==========================================
+      function updateFullscreenUI() {
+        const iconEl = document.getElementById('fs-btn-icon');
+        const labelEl = document.getElementById('fs-btn-label');
+        const btnEl = document.getElementById('btn-toggle-fullscreen');
+
+        if (state.isFocusFullscreen) {
+          document.body.classList.add('focus-fullscreen');
+          iconEl.textContent = '✕';
+          labelEl.textContent = '全画面を終了';
+          btnEl.className = 'text-xs sm:text-sm font-bold px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5';
+        } else {
+          document.body.classList.remove('focus-fullscreen');
+          iconEl.textContent = '⛶';
+          labelEl.textContent = '全画面表示';
+          btnEl.className = 'text-xs sm:text-sm font-bold px-3.5 py-2 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition flex items-center gap-1.5';
+        }
+      }
+
+      async function toggleFullscreenMode() {
+        const next = !state.isFocusFullscreen;
+        state.isFocusFullscreen = next;
+        updateFullscreenUI();
+
+        const docEl = document.documentElement;
+        try {
+          if (next) {
+            if (docEl.requestFullscreen) await docEl.requestFullscreen();
+            else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+            showToast('授業用全画面モードに切り替えました');
+          } else {
+            if (document.fullscreenElement && document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+          }
+        } catch (err) {
+          if (next) showToast('iPad集中レイアウト（1画面表示）に切り替えました');
+        }
+      }
+
+      // ==========================================
+      // 11. トースト通知 & 初期化・イベント登録
+      // ==========================================
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const el = document.createElement('div');
+        el.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-bold text-white flex items-center gap-2 ${
+          type === 'warn' ? 'bg-amber-600' : 'bg-slate-900'
+        }`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 2400);
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        loadPersistentState();
+        resetQuantitiesOnly();
+        flowAnimator.init();
+        initCloudSync();
+
+        const firstSelected = findPresetById(state.selectedPresetIds[0]) || BUILTIN_PRESETS[0];
+        const initialPreset = firstSelected
+          ? (firstSelected.type === 'pack' ? getPackMembers(firstSelected)[0] : firstSelected)
+          : BUILTIN_PRESETS.find(p => p.type !== 'pack');
+        if (initialPreset) {
+          applyPreset(initialPreset, 'current', true);
+        } else {
+          renderCategoryTabs();
+          renderItemList();
+          renderDashboard();
+        }
+        renderActivePresetBar();
+        renderHeader();
+        renderComparison();
+
+        // --- ヘッダーボタン＆テーマインライン編集 ---
+        const headerEditBox = document.getElementById('header-theme-edit-box');
+        const headerThemeInput = document.getElementById('header-theme-input');
+        const openHeaderThemeEditor = () => {
+          headerThemeInput.value = state.themeMode === 'manual' && state.manualThemeTitle.trim()
+            ? state.manualThemeTitle.trim()
+            : generateAutoThemeTitle();
+          headerEditBox.classList.remove('hidden');
+          headerThemeInput.focus();
+        };
+        document.getElementById('theme-title-text').addEventListener('click', openHeaderThemeEditor);
+        document.getElementById('btn-inline-edit-theme').addEventListener('click', openHeaderThemeEditor);
+        document.getElementById('btn-header-theme-cancel').addEventListener('click', () => {
+          headerEditBox.classList.add('hidden');
+        });
+        document.getElementById('btn-header-theme-save').addEventListener('click', () => {
+          const val = headerThemeInput.value.trim();
+          if (val) {
+            state.themeMode = 'manual';
+            state.manualThemeTitle = val;
+            savePersistentState();
+            renderHeader();
+            showToast('授業テーマを更新しました');
+          }
+          headerEditBox.classList.add('hidden');
+        });
+        document.getElementById('btn-header-theme-auto').addEventListener('click', () => {
+          state.themeMode = 'auto';
+          savePersistentState();
+          renderHeader();
+          headerEditBox.classList.add('hidden');
+          showToast('授業テーマを自動作成に戻しました');
+        });
+
+        document.getElementById('btn-open-teacher-settings').addEventListener('click', requestOpenTeacherModal);
+        document.getElementById('btn-toggle-fullscreen').addEventListener('click', toggleFullscreenMode);
+        document.addEventListener('fullscreenchange', () => {
+          if (!document.fullscreenElement && state.isFocusFullscreen) {
+            state.isFocusFullscreen = false;
+            updateFullscreenUI();
+          }
+        });
+
+        document.getElementById('btn-clear-current').addEventListener('click', () => {
+          resetQuantitiesOnly();
+          state.currentLabel = '未選択';
+          renderItemList();
+          renderDashboard();
+          renderHeader();
+          showToast('現在の計算をクリアしました');
+        });
+
+        // --- プリセット適用先トグル ---
+        document.querySelectorAll('.preset-target-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.presetTargetMode = btn.dataset.targetMode;
+            document.querySelectorAll('.preset-target-btn').forEach(b => {
+              const active = b.dataset.targetMode === state.presetTargetMode;
+              b.className = `preset-target-btn px-3 py-1.5 min-h-[36px] rounded-lg transition ${
+                active ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-white'
+              }`;
+            });
+          });
+        });
+
+        // --- 比較モード ---
+        document.getElementById('btn-save-a').addEventListener('click', () => saveCurrentToPlan('A'));
+        document.getElementById('btn-save-b').addEventListener('click', () => saveCurrentToPlan('B'));
+        document.getElementById('btn-demo-compare').addEventListener('click', () => {
+          const demoA = findPresetById('lf_miyazaki_beef') || findPresetById('sf_beef');
+          const demoB = findPresetById('lf_miyazaki_chicken') || findPresetById('sf_chicken');
+          applyPreset(demoA, 'A', true);
+          applyPreset(demoB, 'B', true);
+          showToast(`「${demoA.name}」と「${demoB.name}」を比較しました！`);
+        });
+        document.getElementById('btn-clear-plans').addEventListener('click', () => {
+          state.planA = null;
+          state.planB = null;
+          document.getElementById('plan-a-name-input').value = '';
+          document.getElementById('plan-b-name-input').value = '';
+          renderComparison();
+          showToast('比較プランをクリアしました');
+        });
+        document.getElementById('plan-a-name-input').addEventListener('input', e => {
+          if (state.planA) { state.planA.name = e.target.value; renderComparison(); }
+        });
+        document.getElementById('plan-b-name-input').addEventListener('input', e => {
+          if (state.planB) { state.planB.name = e.target.value; renderComparison(); }
+        });
+
+        // --- 教師用設定モーダル共通 ---
+        const teacherModal = document.getElementById('teacher-modal');
+        const closeTeacherModal = () => {
+          teacherModal.classList.add('hidden');
+          renderHeader();
+          renderActivePresetBar();
+          renderCategoryTabs();
+          renderItemList();
+          renderDashboard();
+        };
+        document.getElementById('btn-close-teacher-top').addEventListener('click', closeTeacherModal);
+        document.getElementById('btn-close-teacher-bottom').addEventListener('click', closeTeacherModal);
+
+        document.querySelectorAll('.teacher-tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => switchTeacherTab(btn.dataset.ttab));
+        });
+
+        // 2段階リセット
+        document.getElementById('btn-teacher-reset-step1').addEventListener('click', () => {
+          document.getElementById('teacher-reset-confirm-box').classList.remove('hidden');
+        });
+        document.getElementById('btn-teacher-reset-cancel').addEventListener('click', () => {
+          document.getElementById('teacher-reset-confirm-box').classList.add('hidden');
+        });
+        document.getElementById('btn-teacher-reset-confirm').addEventListener('click', () => {
+          state.selectedPresetIds = [...DEFAULT_SELECTED_PRESETS];
+          state.customItemDefs = [];
+          state.customPresets = [];
+          state.themeMode = 'auto';
+          state.manualThemeTitle = '';
+          state.lockMode = 'passcode';
+          state.lockPasscode = 'admin';
+          state.aiCandidates = [];
+          state.presetDraftValues = {};
+          state.presetDraftNames = {};
+          savePersistentState();
+          document.getElementById('teacher-reset-confirm-box').classList.add('hidden');
+          const resetFirst = getPackMembers(findPresetById(DEFAULT_SELECTED_PRESETS[0]))[0] || findPresetById('sf_beef');
+          if (resetFirst) applyPreset(resetFirst, 'current', true);
+          switchTeacherTab(state.teacherActiveTab);
+          renderHeader();
+          renderActivePresetBar();
+          showToast('すべての教師用設定を初期状態に戻しました');
+        });
+
+        // --- タブ①：プリセット選択イベント ---
+        document.getElementById('t-preset-search').addEventListener('input', renderTeacherPresetSelectTab);
+        document.getElementById('btn-t-select-visible').addEventListener('click', () => {
+          const visible = getFilteredTeacherPresets();
+          visible.forEach(p => {
+            if (!state.selectedPresetIds.includes(p.id)) state.selectedPresetIds.push(p.id);
+          });
+          savePersistentState();
+          renderTeacherPresetSelectTab();
+          renderActivePresetBar();
+          renderHeader();
+        });
+        document.getElementById('btn-t-unselect-all').addEventListener('click', () => {
+          state.selectedPresetIds = [];
+          savePersistentState();
+          renderTeacherPresetSelectTab();
+          renderActivePresetBar();
+          renderHeader();
+        });
+
+        // --- タブ②：カスタム項目作成イベント ---
+        const dbSearchInput = document.getElementById('t-db-search-input');
+        dbSearchInput.addEventListener('input', e => {
+          state.aiCandidates = [];
+          renderTeacherDBCandidates(e.target.value);
+        });
+        document.getElementById('btn-t-db-clear').addEventListener('click', () => {
+          dbSearchInput.value = '';
+          state.aiCandidates = [];
+          renderTeacherDBCandidates('');
+          dbSearchInput.focus();
+        });
+        document.querySelectorAll('.t-quick-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            dbSearchInput.value = chip.textContent;
+            state.aiCandidates = [];
+            renderTeacherDBCandidates(chip.textContent);
+          });
+        });
+        document.getElementById('btn-t-ai-lookup').addEventListener('click', fetchAICandidatesForTeacher);
+        document.getElementById('btn-t-ci-cancel-edit').addEventListener('click', resetCustomItemForm);
+
+        document.getElementById('t-custom-item-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const editId = document.getElementById('t-ci-edit-id').value;
+          const emoji = document.getElementById('t-ci-emoji').value.trim() || '⭐';
+          const name = document.getElementById('t-ci-name').value.trim();
+          const category = document.getElementById('t-ci-category').value;
+          const co2PerBase = parseFloat(document.getElementById('t-ci-co2').value);
+          const unit = document.getElementById('t-ci-unit').value.trim() || '個';
+          const step = parseFloat(document.getElementById('t-ci-step').value) || 1;
+          const max = parseFloat(document.getElementById('t-ci-max').value) || 10;
+          const note = document.getElementById('t-ci-note').value.trim();
+
+          if (!name || isNaN(co2PerBase) || co2PerBase < 0) {
+            showToast('項目名と排出量を正しく入力してください', 'warn');
+            return;
+          }
+
+          if (editId) {
+            const idx = state.customItemDefs.findIndex(x => x.id === editId);
+            if (idx !== -1) {
+              state.customItemDefs[idx] = { ...state.customItemDefs[idx], emoji, name, category, co2PerBase, unit, step, max, note };
+            }
+            showToast(`カスタム項目「${name}」を更新しました`);
+          } else {
+            const newId = `ci_${Date.now()}`;
+            state.customItemDefs.push({
+              id: newId, category, name, emoji, unit, baseAmount: 1, co2PerBase, step, max, note, isCustomDef: true
+            });
+            state.quantities[newId] = 0;
+            showToast(`カスタム項目「${name}」を作成しました！`);
+          }
+
+          savePersistentState();
+          resetCustomItemForm();
+          renderTeacherCustomItemsList();
+          renderCategoryTabs();
+          renderItemList();
+          renderDashboard();
+        });
+
+        // --- タブ③：プリセット作成イベント ---
+        document.querySelectorAll('input[name="cp-create-mode"]').forEach(r => {
+          r.addEventListener('change', e => {
+            state.presetCreateMode = e.target.value;
+            renderTeacherCreatePresetTab();
+          });
+        });
+
+        document.getElementById('t-cp-picker-search').addEventListener('input', renderPresetPickerGrid);
+
+        document.getElementById('btn-cp-import-current').addEventListener('click', () => {
+          const active = Object.entries(state.quantities).filter(([, v]) => Number(v) > 0);
+          if (active.length === 0) {
+            showToast('現在の生徒画面には選択された項目がありません', 'warn');
+            return;
+          }
+          state.presetDraftValues = {};
+          state.presetDraftNames = {};
+          active.forEach(([k, v]) => {
+            const item = findItemById(k);
+            if (item) {
+              state.presetDraftValues[k] = Number(v);
+              state.presetDraftNames[k] = getDefaultIndividualPresetName(item, Number(v));
+            }
+          });
+          renderTeacherCreatePresetTab();
+          showToast(`現在の生徒画面から${active.length}項目を読み込みました`);
+        });
+        document.getElementById('btn-cp-reset-form').addEventListener('click', resetCreatePresetForm);
+
+        document.getElementById('t-create-preset-form').addEventListener('submit', e => {
+          e.preventDefault();
+          const autoEnable = document.getElementById('t-cp-auto-enable').checked;
+          const entries = Object.entries(state.presetDraftValues)
+            .map(([id, v]) => ({ item: findItemById(id), qty: Number(v) || 0 }))
+            .filter(x => x.item && x.qty > 0);
+
+          if (entries.length === 0) {
+            showToast('プリセットに含める項目を1つ以上チェックしてください', 'warn');
+            return;
+          }
+
+          if (state.presetCreateMode === 'pack') {
+            // まとめプリセット（パック）として1つに保存し、生徒画面では中の項目を1つ1つ表示する
+            const editId = document.getElementById('t-cp-edit-id').value;
+            const emoji = document.getElementById('t-cp-pack-emoji').value.trim() || '📦';
+            const packName = document.getElementById('t-cp-pack-name').value.trim();
+            const primaryCat = document.getElementById('t-cp-pack-cat').value;
+
+            if (!packName) {
+              showToast('まとめプリセット名（例：宮崎ご当地お弁当）を入力してください', 'warn');
+              document.getElementById('t-cp-pack-name').focus();
+              return;
+            }
+
+            const now = Date.now();
+            const members = entries.map(({ item, qty }, idx) => {
+              const customName = (state.presetDraftNames[item.id] || '').trim() || getDefaultIndividualPresetName(item, qty);
+              return {
+                id: `cpm_${now}_${idx}`,
+                tag: 'custom',
+                primaryCat: item.category || primaryCat,
+                region: null,
+                name: customName,
+                sub: `${item.name} ${qty}${item.unit}`,
+                emoji: item.emoji || '⭐',
+                values: { [item.id]: qty }
+              };
+            });
+
+            const subSummary = `${members.slice(0, 3).map(m => m.name).join('・')}${members.length > 3 ? ` 他${members.length - 3}件` : ''}を1つ1つ表示`;
+
+            if (editId) {
+              const idx = state.customPresets.findIndex(x => x.id === editId);
+              if (idx !== -1) {
+                state.customPresets[idx] = {
+                  ...state.customPresets[idx],
+                  type: 'pack',
+                  emoji,
+                  name: packName,
+                  primaryCat,
+                  sub: subSummary,
+                  members
+                };
+              }
+              if (autoEnable && !state.selectedPresetIds.includes(editId)) state.selectedPresetIds.push(editId);
+              showToast(`まとめプリセット「${packName}」を更新しました`);
+            } else {
+              const newId = `cpp_${now}`;
+              state.customPresets.unshift({
+                id: newId,
+                type: 'pack',
+                tag: 'custom',
+                primaryCat,
+                region: null,
+                name: packName,
+                sub: subSummary,
+                emoji,
+                members
+              });
+              if (autoEnable) state.selectedPresetIds.push(newId);
+              showToast(`📦「${packName}」を登録しました（生徒画面では${members.length}項目が1つ1つ表示されます）`);
+            }
+
+            savePersistentState();
+            resetCreatePresetForm();
+            renderActivePresetBar();
+            renderHeader();
+            return;
+          }
+
+          // 合算メニュー作成モード（複数項目を1つに合算）
+          const editId = document.getElementById('t-cp-edit-id').value;
+          const emoji = document.getElementById('t-cp-emoji').value.trim() || '🍱';
+          const name = document.getElementById('t-cp-name').value.trim();
+          const primaryCat = document.getElementById('t-cp-cat').value;
+          let sub = document.getElementById('t-cp-sub').value.trim();
+
+          if (!name) {
+            showToast('セットのプリセット名を入力してください', 'warn');
+            document.getElementById('t-cp-name').focus();
+            return;
+          }
+
+          if (!sub) {
+            sub = entries.slice(0, 3).map(({ item, qty }) => `${item.name}${qty}${item.unit}`).join('＋');
+          }
+
+          const valuesCopy = {};
+          entries.forEach(({ item, qty }) => { valuesCopy[item.id] = qty; });
+
+          if (editId) {
+            const idx = state.customPresets.findIndex(x => x.id === editId);
+            if (idx !== -1) {
+              state.customPresets[idx] = { ...state.customPresets[idx], emoji, name, primaryCat, sub, values: valuesCopy };
+            }
+            if (autoEnable && !state.selectedPresetIds.includes(editId)) state.selectedPresetIds.push(editId);
+            showToast(`プリセット「${name}」を更新しました`);
+          } else {
+            const newId = `cp_${Date.now()}`;
+            state.customPresets.unshift({
+              id: newId, tag: 'custom', primaryCat, region: null, name, sub, emoji, values: valuesCopy
+            });
+            if (autoEnable) state.selectedPresetIds.push(newId);
+            showToast(`セットプリセット「${name}」を保存しました！`);
+          }
+
+          savePersistentState();
+          resetCreatePresetForm();
+          renderActivePresetBar();
+          renderHeader();
+        });
+
+        // --- タブ④：テーマ・ロック・エクスポート／インポート ---
+        document.querySelectorAll('input[name="theme-mode"]').forEach(r => {
+          r.addEventListener('change', e => {
+            state.themeMode = e.target.value;
+            savePersistentState();
+            renderHeader();
+            renderTeacherThemeSettingsTab();
+          });
+        });
+        document.getElementById('t-manual-theme-input').addEventListener('input', e => {
+          state.manualThemeTitle = e.target.value;
+          if (state.themeMode !== 'manual' && e.target.value.trim()) {
+            state.themeMode = 'manual';
+            document.querySelector('input[name="theme-mode"][value="manual"]').checked = true;
+          }
+          savePersistentState();
+          renderHeader();
+        });
+
+        document.querySelectorAll('input[name="lock-mode"]').forEach(r => {
+          r.addEventListener('change', e => {
+            state.lockMode = e.target.value;
+            savePersistentState();
+            renderHeader();
+          });
+        });
+        document.getElementById('t-lock-passcode-input').addEventListener('input', e => {
+          const val = e.target.value.trim();
+          if (val.length > 0) {
+            state.lockPasscode = val;
+            savePersistentState();
+          }
+        });
+
+        // エクスポート：生徒配布用リンクをコピー（設定をURLに埋め込み）
+        document.getElementById('btn-copy-share-url').addEventListener('click', () => {
+          try {
+            const baseUrl = window.location.href.split('#')[0];
+            const shareUrl = baseUrl + encodeConfigToHash(getExportableConfig());
+            const tempTa = document.createElement('textarea');
+            tempTa.value = shareUrl;
+            tempTa.style.position = 'fixed';
+            tempTa.style.opacity = '0';
+            document.body.appendChild(tempTa);
+            tempTa.select();
+            tempTa.setSelectionRange(0, tempTa.value.length);
+            document.execCommand('copy');
+            tempTa.remove();
+            showToast('🔗 生徒配布用リンクをコピーしました！そのまま配ると設定が反映されます');
+          } catch (err) {
+            showToast('リンクのコピーに失敗しました', 'warn');
+          }
+        });
+
+        // エクスポート：コピー（iFrame対応のため execCommand('copy') を使用）
+        document.getElementById('btn-export-copy').addEventListener('click', () => {
+          const ta = document.getElementById('t-json-textarea');
+          ta.value = JSON.stringify(getExportableConfig(), null, 2);
+          ta.select();
+          ta.setSelectionRange(0, ta.value.length);
+          try {
+            document.execCommand('copy');
+            showToast('設定JSONをクリップボードにコピーしました！');
+          } catch (err) {
+            showToast('テキストを選択してコピーしてください', 'warn');
+          }
+        });
+
+        // エクスポート：ファイル保存
+        document.getElementById('btn-export-download').addEventListener('click', () => {
+          const jsonStr = JSON.stringify(getExportableConfig(), null, 2);
+          const blob = new Blob([jsonStr], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'cfp_simulator_settings.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('設定ファイル（.json）を保存しました');
+        });
+
+        // インポート：ファイル読込
+        document.getElementById('input-import-file').addEventListener('change', e => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = ev => {
+            try {
+              const parsed = JSON.parse(String(ev.target.result));
+              if (!applyImportedConfig(parsed)) throw new Error('Invalid');
+              renderTeacherThemeSettingsTab();
+              renderActivePresetBar();
+              renderHeader();
+              renderCategoryTabs();
+              renderItemList();
+              showToast('ファイルから授業設定を読み込みました！');
+            } catch (err) {
+              showToast('JSONファイルの形式が正しくありません', 'warn');
+            }
+          };
+          reader.readAsText(file);
+          e.target.value = '';
+        });
+
+        // インポート：テキスト読込
+        document.getElementById('btn-import-text').addEventListener('click', () => {
+          try {
+            const parsed = JSON.parse(document.getElementById('t-json-textarea').value);
+            if (!applyImportedConfig(parsed)) throw new Error('Invalid');
+            renderTeacherThemeSettingsTab();
+            renderActivePresetBar();
+            renderHeader();
+            renderCategoryTabs();
+            renderItemList();
+            showToast('テキストから授業設定を読み込みました！');
+          } catch (err) {
+            showToast('JSONテキストの形式が正しくありません', 'warn');
+          }
+        });
+
+        // --- 簡易ロック解除モーダル（長押し＆4桁パスコード） ---
+        const lockModal = document.getElementById('lock-modal');
+        document.getElementById('btn-close-lock-modal').addEventListener('click', () => lockModal.classList.add('hidden'));
+        lockModal.addEventListener('click', e => { if (e.target === lockModal) lockModal.classList.add('hidden'); });
+
+        let lpTimer = null;
+        let lpInterval = null;
+        const lpBtn = document.getElementById('btn-longpress-unlock');
+        const lpBar = document.getElementById('longpress-progress-bar');
+
+        const cancelLongPress = () => {
+          if (lpTimer) clearTimeout(lpTimer);
+          if (lpInterval) clearInterval(lpInterval);
+          lpTimer = null;
+          lpInterval = null;
+          lpBar.style.width = '0%';
+        };
+        const startLongPress = e => {
+          e.preventDefault();
+          cancelLongPress();
+          const start = Date.now();
+          lpInterval = setInterval(() => {
+            const pct = Math.min(100, ((Date.now() - start) / 1500) * 100);
+            lpBar.style.width = `${pct}%`;
+          }, 30);
+          lpTimer = setTimeout(() => {
+            cancelLongPress();
+            lockModal.classList.add('hidden');
+            openTeacherModalDirect();
+          }, 1500);
+        };
+        lpBtn.addEventListener('mousedown', startLongPress);
+        lpBtn.addEventListener('touchstart', startLongPress, { passive: false });
+        ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(ev => {
+          lpBtn.addEventListener(ev, cancelLongPress);
+        });
+
+        document.getElementById('lock-passcode-ui').addEventListener('submit', e => {
+          e.preventDefault();
+          const entered = document.getElementById('unlock-passcode-input').value.trim();
+          if (entered === (state.lockPasscode || 'admin')) {
+            lockModal.classList.add('hidden');
+            openTeacherModalDirect();
+          } else {
+            document.getElementById('unlock-passcode-error').classList.remove('hidden');
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
