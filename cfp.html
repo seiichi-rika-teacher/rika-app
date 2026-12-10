@@ -163,7 +163,7 @@
 <body class="bg-slate-50 text-slate-800 antialiased min-h-[100dvh] flex flex-col">
 
   <!-- =========================================================
-       ヘッダー（授業テーマタイトル + 教師用設定・全画面・iPadガイド）
+       ヘッダー（授業テーマタイトル + 教師用設定・全画面）
        ========================================================= -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
     <div class="max-w-7xl mx-auto px-3 sm:px-5 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
@@ -512,7 +512,7 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
             <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
               <div class="relative flex-1">
-                <input id="t-preset-search" type="text" placeholder="プリセット名・地域で検索（例：宮崎、牛丼、新幹線、省エネ…）" class="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                <input id="t-preset-search" type="text" placeholder="プリセット名・地域で検索（例：広島、宮崎、北海道、新幹線、省エネ…）" class="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
                 <span class="absolute left-3 top-3 text-slate-400">🔎</span>
               </div>
               <div class="flex flex-wrap gap-1.5 shrink-0">
@@ -546,7 +546,7 @@
             <div>
               <h3 class="text-sm sm:text-base font-extrabold text-emerald-950">🔍 スマート検索＆AI候補出力（排出量がわからなくても簡単設定）</h3>
               <p class="text-xs text-slate-600 mt-0.5">
-                100種類以上の内蔵データベースからひらがな・カタカナ・漢字で即座に検索できます。見つからない項目はAIで調べられます。
+                内蔵データベースからひらがな・カタカナ・漢字で即座に検索できます。見つからない項目はAIで調べられます。
               </p>
             </div>
 
@@ -688,7 +688,7 @@
                 <input type="radio" name="cp-create-mode" value="pack" checked class="mt-1 w-4 h-4 accent-emerald-600 shrink-0">
                 <div>
                   <div class="text-xs sm:text-sm font-extrabold text-slate-900">📦 まとめプリセットとして作成 <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-600 text-white ml-1">おすすめ</span></div>
-                  <p class="text-[11px] text-slate-600 mt-0.5">「宮崎ご当地お弁当」のように1つのパックにまとめて管理し、<strong>生徒画面では中の項目を1つ1つボタンとして表示</strong>します。</p>
+                  <p class="text-[11px] text-slate-600 mt-0.5">「広島ご当地グルメパック」のように1つのパックにまとめて管理し、<strong>生徒画面では中の項目を1つ1つボタンとして表示</strong>します。</p>
                 </div>
               </label>
               <label class="flex items-start gap-2.5 p-3 rounded-xl border-2 border-slate-200 has-[:checked]:border-sky-500 has-[:checked]:bg-sky-50/60 cursor-pointer transition">
@@ -747,7 +747,7 @@
                     <input id="t-cp-pack-emoji" type="text" value="📦" maxlength="4" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 text-center text-xl bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
                   </div>
                   <div class="sm:col-span-6">
-                    <label for="t-cp-pack-name" class="block text-xs font-bold text-slate-700 mb-1">まとめプリセット名（例：宮崎ご当地お弁当）</label>
+                    <label for="t-cp-pack-name" class="block text-xs font-bold text-slate-700 mb-1">まとめプリセット名（例：広島ご当地グルメパック）</label>
                     <input id="t-cp-pack-name" type="text" maxlength="32" placeholder="例：宮崎ご当地お弁当、修学旅行の移動くらべ" class="w-full px-3 py-2 min-h-[44px] rounded-xl border border-emerald-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
                   </div>
                   <div class="sm:col-span-4">
@@ -937,7 +937,7 @@
   </div>
 
   <!-- =========================================================
-       簡易ロック解除モーダル（長押し / 4桁パスコード）
+       簡易ロック解除モーダル（長押し / パスワード）
        ========================================================= -->
   <div id="lock-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm overflow-hidden">
@@ -1030,7 +1030,6 @@
           const auth = getAuth(app);
           cloudDb = getFirestore(app);
 
-          // 必ず認証を完了させてからデータ購読を行う
           if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
             await signInWithCustomToken(auth, __initial_auth_token);
           } else {
@@ -1058,7 +1057,6 @@
                 hasReceivedInitialCloudSnap = true;
                 return;
               }
-              // 自分が直前に書き込んだ変更のエコーバックは無視
               if (hasReceivedInitialCloudSnap && data.updatedBy === CLIENT_ID) {
                 return;
               }
@@ -1068,12 +1066,10 @@
                 hasReceivedInitialCloudSnap = true;
 
                 applyImportedConfig(parsed, { skipSave: true });
-                // 追加されたカスタム項目の数量キーを初期化
                 getAllItems().forEach(i => {
                   if (state.quantities[i.id] === undefined) state.quantities[i.id] = 0;
                 });
 
-                // 初回読み込み時は、教師が設定した先頭プリセットを生徒画面にも自動セット
                 if (isFirstLoad && state.selectedPresetIds.length > 0) {
                   const firstSel = findPresetById(state.selectedPresetIds[0]);
                   const initP = firstSel
@@ -1090,7 +1086,6 @@
                 renderItemList();
                 renderDashboard();
 
-                // 教師用モーダルを開いている場合は表示中のタブも更新
                 const teacherModal = document.getElementById('teacher-modal');
                 if (teacherModal && !teacherModal.classList.contains('hidden')) {
                   switchTeacherTab(state.teacherActiveTab);
@@ -1112,7 +1107,7 @@
         }
       }
 
-      // URLハッシュ経由の共有設定（スタンドアロン配布時のフォールバック）
+      // URLハッシュ経由の共有設定（GitHub Pages等のスタンドアロン配布用）
       function encodeConfigToHash(cfg) {
         const json = JSON.stringify(cfg);
         const bytes = new TextEncoder().encode(json);
@@ -1197,7 +1192,9 @@
       ];
 
       const BUILTIN_PRESETS = [
-        // まとめパック（生徒画面では中の項目が1つ1つボタンとして表示される）
+        // ===================================================
+        // 📦 まとめパック（生徒画面では中の項目を1つ1つボタン展開）
+        // ===================================================
         {
           id: 'pack_miyazaki_bento',
           type: 'pack',
@@ -1210,15 +1207,70 @@
           memberPresetIds: ['lf_miyazaki_beef', 'lf_miyazaki_pork', 'lf_miyazaki_chicken']
         },
         {
+          id: 'pack_hiroshima_gourmet',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '広島',
+          name: '広島ご当地グルメパック',
+          sub: '広島牛ステーキ弁当・広島お好み焼き・広島かきフライ弁当・宮島あなごめし弁当の4品を1つ1つ表示',
+          emoji: '⛩️',
+          memberPresetIds: ['lf_hiroshima_beef', 'lf_hiroshima_okonomiyaki', 'lf_hiroshima_kaki', 'lf_hiroshima_anago']
+        },
+        {
+          id: 'pack_hokkaido_gourmet',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '北海道',
+          name: '北海道ご当地グルメパック',
+          sub: 'ジンギスカン定食・帯広豚丼・北海道海鮮丼・ザンギ弁当の4品を1つ1つ表示',
+          emoji: '❄️',
+          memberPresetIds: ['lf_hokkaido_jingisukan', 'lf_hokkaido_butadon', 'lf_hokkaido_kaisen', 'lf_hokkaido_zangi']
+        },
+        {
+          id: 'pack_nagoya_gourmet',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '愛知',
+          name: '名古屋・東海ご当地グルメパック',
+          sub: '名古屋みそかつ弁当・手羽先唐揚げ弁当・名古屋ひつまぶしの3品を1つ1つ表示',
+          emoji: '🏯',
+          memberPresetIds: ['lf_nagoya_misokatsu', 'lf_nagoya_tebasaki', 'lf_nagoya_hitsumabushi']
+        },
+        {
+          id: 'pack_osaka_gourmet',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '大阪',
+          name: '大阪・関西ご当地グルメパック',
+          sub: '大阪牛すじ丼・豚玉お好み焼き・たこ焼き＆野菜セットの3品を1つ1つ表示',
+          emoji: '🐙',
+          memberPresetIds: ['lf_osaka_gyusuji', 'lf_osaka_butatama', 'lf_osaka_takoyaki']
+        },
+        {
+          id: 'pack_fukuoka_gourmet',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'food',
+          region: '福岡',
+          name: '福岡・九州ご当地グルメパック',
+          sub: '博多もつ鍋定食・博多水炊き定食・博多明太焼き魚弁当の3品を1つ1つ表示',
+          emoji: '🍲',
+          memberPresetIds: ['lf_fukuoka_motsunabe', 'lf_fukuoka_mizutaki', 'lf_fukuoka_mentaiko']
+        },
+        {
           id: 'pack_std_bento',
           type: 'pack',
           tag: 'pack',
           primaryCat: 'food',
           region: '全国',
           name: '定番お弁当くらべパック',
-          sub: '牛丼・豚生姜焼き・鶏からあげ・豆腐ハンバーグの4品を1つ1つ表示',
+          sub: '牛丼・豚生姜焼き・鶏からあげ・焼き魚・豆腐ハンバーグの5品を1つ1つ表示',
           emoji: '🍱',
-          memberPresetIds: ['sf_beef', 'sf_pork', 'sf_chicken', 'sf_tofu']
+          memberPresetIds: ['sf_beef', 'sf_pork', 'sf_chicken', 'sf_fish', 'sf_tofu']
         },
         {
           id: 'pack_trip_transport',
@@ -1231,32 +1283,106 @@
           emoji: '🧭',
           memberPresetIds: ['tr_shinkansen_500', 'tr_plane_500', 'tr_bus_500', 'tr_ferry_500']
         },
+        {
+          id: 'pack_daily_transport',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'transport',
+          region: '全国',
+          name: '毎日の移動くらべパック（10km）',
+          sub: 'ガソリン車・バス・電車・徒歩/自転車の4手段を1つ1つ表示',
+          emoji: '🚲',
+          memberPresetIds: ['tr_car_10', 'tr_bus_10', 'tr_train_10', 'tr_walk_10']
+        },
+        {
+          id: 'pack_living_eco',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'living',
+          region: '全国',
+          name: '1日のくらし＆省エネ比較パック',
+          sub: 'ふつうの1日・省エネを意識した1日・たっぷり電気を使った1日の3パターンを表示',
+          emoji: '🏠',
+          memberPresetIds: ['lv_heavy_day', 'lv_normal_day', 'lv_eco_day']
+        },
+        {
+          id: 'pack_goods_shopping',
+          type: 'pack',
+          tag: 'pack',
+          primaryCat: 'goods',
+          region: '全国',
+          name: '買い物・ファッション比較パック',
+          sub: '新品の服セット購入・Tシャツ1着購入・ペットボトル＆レジ袋の3パターンを表示',
+          emoji: '🛍️',
+          memberPresetIds: ['gd_fashion_set', 'gd_tshirt_only', 'gd_pet_bag']
+        },
 
-        // ご当地グルメ（宮崎ほか）
+        // ===================================================
+        // 🗾 ご当地グルメ（宮崎・広島・北海道・名古屋・大阪・福岡）
+        // ===================================================
+        // 宮崎
         { id: 'lf_miyazaki_beef', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎牛焼肉弁当', sub: '牛肉100g＋ご飯1杯＋野菜100g', emoji: '🥩', values: { beef: 100, rice: 1, veg: 100 } },
         { id: 'lf_miyazaki_pork', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎豚の生姜焼き弁当', sub: '豚肉100g＋ご飯1杯＋野菜100g', emoji: '🐷', values: { pork: 100, rice: 1, veg: 100 } },
         { id: 'lf_miyazaki_chicken', tag: 'local_food', primaryCat: 'food', region: '宮崎', name: '宮崎チキン南蛮弁当', sub: '鶏肉100g＋卵1個＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 100, egg: 1, rice: 1, veg: 100 } },
+
+        // 広島
+        { id: 'lf_hiroshima_beef', tag: 'local_food', primaryCat: 'food', region: '広島', name: '広島牛ステーキ弁当', sub: '牛肉100g＋ご飯1杯＋野菜100g', emoji: '🥩', values: { beef: 100, rice: 1, veg: 100 } },
+        { id: 'lf_hiroshima_okonomiyaki', tag: 'local_food', primaryCat: 'food', region: '広島', name: '広島お好み焼き', sub: '豚肉100g＋卵1個＋野菜200g', emoji: '🍳', values: { pork: 100, egg: 1, veg: 200 } },
+        { id: 'lf_hiroshima_kaki', tag: 'local_food', primaryCat: 'food', region: '広島', name: '広島かきフライ弁当', sub: '魚介類100g＋ご飯1杯＋野菜100g', emoji: '🦪', values: { fish: 100, rice: 1, veg: 100 } },
+        { id: 'lf_hiroshima_anago', tag: 'local_food', primaryCat: 'food', region: '広島', name: '宮島あなごめし弁当', sub: '魚介類100g＋ご飯1杯', emoji: '🍱', values: { fish: 100, rice: 1 } },
+
+        // 北海道
         { id: 'lf_hokkaido_jingisukan', tag: 'local_food', primaryCat: 'food', region: '北海道', name: '北海道ジンギスカン定食', sub: '牛肉相当150g＋野菜200g＋ご飯1杯', emoji: '🍖', values: { beef: 150, veg: 200, rice: 1 } },
+        { id: 'lf_hokkaido_butadon', tag: 'local_food', primaryCat: 'food', region: '北海道', name: '帯広豚丼', sub: '豚肉150g＋ご飯1杯', emoji: '🐷', values: { pork: 150, rice: 1 } },
+        { id: 'lf_hokkaido_kaisen', tag: 'local_food', primaryCat: 'food', region: '北海道', name: '北海道海鮮丼', sub: '魚介類150g＋ご飯1杯', emoji: '🐟', values: { fish: 150, rice: 1 } },
+        { id: 'lf_hokkaido_zangi', tag: 'local_food', primaryCat: 'food', region: '北海道', name: '北海道ザンギ弁当', sub: '鶏肉150g＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 150, rice: 1, veg: 100 } },
+
+        // 名古屋・東海
+        { id: 'lf_nagoya_misokatsu', tag: 'local_food', primaryCat: 'food', region: '愛知', name: '名古屋みそかつ弁当', sub: '豚肉150g＋ご飯1杯＋野菜100g', emoji: '🐷', values: { pork: 150, rice: 1, veg: 100 } },
+        { id: 'lf_nagoya_tebasaki', tag: 'local_food', primaryCat: 'food', region: '愛知', name: '手羽先唐揚げ弁当', sub: '鶏肉150g＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 150, rice: 1, veg: 100 } },
         { id: 'lf_nagoya_hitsumabushi', tag: 'local_food', primaryCat: 'food', region: '愛知', name: '名古屋ひつまぶし', sub: '魚介類150g＋ご飯1杯', emoji: '🐟', values: { fish: 150, rice: 1 } },
 
-        // 定番お弁当・食事
+        // 大阪・関西
+        { id: 'lf_osaka_gyusuji', tag: 'local_food', primaryCat: 'food', region: '大阪', name: '大阪牛すじ丼', sub: '牛肉100g＋ご飯1杯＋野菜50g', emoji: '🥣', values: { beef: 100, rice: 1, veg: 50 } },
+        { id: 'lf_osaka_butatama', tag: 'local_food', primaryCat: 'food', region: '大阪', name: '豚玉お好み焼き', sub: '豚肉100g＋卵1個＋野菜150g', emoji: '🍳', values: { pork: 100, egg: 1, veg: 150 } },
+        { id: 'lf_osaka_takoyaki', tag: 'local_food', primaryCat: 'food', region: '大阪', name: 'たこ焼き＆野菜セット', sub: '魚介類100g＋卵1個＋野菜100g', emoji: '🐙', values: { fish: 100, egg: 1, veg: 100 } },
+
+        // 福岡・九州
+        { id: 'lf_fukuoka_motsunabe', tag: 'local_food', primaryCat: 'food', region: '福岡', name: '博多もつ鍋定食', sub: '牛肉100g＋豆腐100g＋野菜200g＋ご飯1杯', emoji: '🍲', values: { beef: 100, tofu: 100, veg: 200, rice: 1 } },
+        { id: 'lf_fukuoka_mizutaki', tag: 'local_food', primaryCat: 'food', region: '福岡', name: '博多水炊き定食', sub: '鶏肉150g＋豆腐100g＋野菜200g＋ご飯1杯', emoji: '🍗', values: { chicken: 150, tofu: 100, veg: 200, rice: 1 } },
+        { id: 'lf_fukuoka_mentaiko', tag: 'local_food', primaryCat: 'food', region: '福岡', name: '博多明太焼き魚弁当', sub: '魚介類100g＋ご飯1杯＋野菜100g', emoji: '🐟', values: { fish: 100, rice: 1, veg: 100 } },
+
+        // ===================================================
+        // 🍱 定番お弁当・食事
+        // ===================================================
         { id: 'sf_beef', tag: 'std_food', primaryCat: 'food', region: '全国', name: '牛丼弁当', sub: '牛肉100g＋ご飯1杯', emoji: '🥣', values: { beef: 100, rice: 1 } },
         { id: 'sf_pork', tag: 'std_food', primaryCat: 'food', region: '全国', name: '豚の生姜焼き弁当', sub: '豚肉100g＋ご飯1杯＋野菜100g', emoji: '🍱', values: { pork: 100, rice: 1, veg: 100 } },
         { id: 'sf_chicken', tag: 'std_food', primaryCat: 'food', region: '全国', name: '鶏からあげ弁当', sub: '鶏肉100g＋ご飯1杯＋野菜100g', emoji: '🍗', values: { chicken: 100, rice: 1, veg: 100 } },
         { id: 'sf_fish', tag: 'std_food', primaryCat: 'food', region: '全国', name: '焼き魚定食', sub: '魚介類100g＋ご飯1杯＋野菜100g', emoji: '🐟', values: { fish: 100, rice: 1, veg: 100 } },
         { id: 'sf_tofu', tag: 'std_food', primaryCat: 'food', region: '全国', name: '豆腐ハンバーグ弁当', sub: '豆腐150g＋ご飯1杯＋野菜150g', emoji: '🌱', values: { tofu: 150, rice: 1, veg: 150 } },
 
-        // 移動・交通
+        // ===================================================
+        // 🚅 移動・交通
+        // ===================================================
         { id: 'tr_shinkansen_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '新幹線で500km移動', sub: '新幹線・電車 500km', emoji: '🚅', values: { shinkansen: 500 } },
         { id: 'tr_plane_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '飛行機で500km移動', sub: '国内線 500km', emoji: '✈️', values: { plane: 500 } },
         { id: 'tr_bus_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: '貸切バスで500km移動', sub: 'バス 500km', emoji: '🚌', values: { bus: 500 } },
         { id: 'tr_ferry_500', tag: 'transport', primaryCat: 'transport', region: '全国', name: 'フェリーで500km移動', sub: '旅客フェリー 500km', emoji: '⛴️', values: { ferry: 500 } },
         { id: 'tr_car_50', tag: 'transport', primaryCat: 'transport', region: '全国', name: 'ガソリン車で50kmドライブ', sub: 'ガソリン車（1人乗車）50km', emoji: '🚗', values: { gas_car: 50 } },
+        { id: 'tr_car_10', tag: 'transport', primaryCat: 'transport', region: '全国', name: 'ガソリン車で10km移動', sub: 'ガソリン車（1人乗車）10km', emoji: '🚗', values: { gas_car: 10 } },
+        { id: 'tr_bus_10', tag: 'transport', primaryCat: 'transport', region: '全国', name: '路線バスで10km移動', sub: 'バス 10km', emoji: '🚌', values: { bus: 10 } },
+        { id: 'tr_train_10', tag: 'transport', primaryCat: 'transport', region: '全国', name: '電車で10km移動', sub: '電車 10km', emoji: '🚃', values: { shinkansen: 10 } },
+        { id: 'tr_walk_10', tag: 'transport', primaryCat: 'transport', region: '全国', name: '自転車・徒歩で10km', sub: '徒歩・自転車 10km（排出ゼロ）', emoji: '🚲', values: { walk_bike: 10 } },
 
-        // くらし・買い物
+        // ===================================================
+        // 🏠 くらし・買い物
+        // ===================================================
+        { id: 'lv_heavy_day', tag: 'living', primaryCat: 'living', region: '全国', name: 'たっぷり電気を使った1日', sub: 'エアコン12時間＋シャワー25分＋ゲーム5時間', emoji: '⚡', values: { ac: 12, shower: 25, tv_game: 5, led: 10, phone_charge: 2 } },
         { id: 'lv_normal_day', tag: 'living', primaryCat: 'living', region: '全国', name: 'ふつうの1日（くらし）', sub: 'エアコン6時間＋シャワー15分＋ゲーム3時間', emoji: '🏠', values: { ac: 6, shower: 15, tv_game: 3, led: 6, phone_charge: 1 } },
         { id: 'lv_eco_day', tag: 'living', primaryCat: 'living', region: '全国', name: '省エネを意識した1日', sub: 'エアコン2時間＋シャワー10分＋ゲーム1時間', emoji: '🌿', values: { ac: 2, shower: 10, tv_game: 1, led: 4, phone_charge: 1 } },
-        { id: 'gd_fashion_set', tag: 'living', primaryCat: 'goods', region: '全国', name: '新品の服セット購入', sub: 'Tシャツ1着＋ジーンズ1着＋スニーカー1足', emoji: '🛍️', values: { tshirt: 1, jeans: 1, sneakers: 1 } }
+        { id: 'gd_fashion_set', tag: 'living', primaryCat: 'goods', region: '全国', name: '新品の服セット購入', sub: 'Tシャツ1着＋ジーンズ1着＋スニーカー1足', emoji: '🛍️', values: { tshirt: 1, jeans: 1, sneakers: 1 } },
+        { id: 'gd_tshirt_only', tag: 'living', primaryCat: 'goods', region: '全国', name: '新品Tシャツ1着購入', sub: 'Tシャツ（新品）1着', emoji: '👕', values: { tshirt: 1 } },
+        { id: 'gd_pet_bag', tag: 'living', primaryCat: 'goods', region: '全国', name: 'ペットボトル5本＋レジ袋5枚', sub: 'ペットボトル5本＋レジ袋5枚', emoji: '🥤', values: { pet_bottle: 5, plastic_bag: 5 } }
       ];
 
       // ==========================================
@@ -1297,32 +1423,29 @@
       const DEFAULT_SELECTED_PRESETS = ['pack_miyazaki_bento'];
 
       const state = {
-        // 永続化される教師用設定
         selectedPresetIds: [...DEFAULT_SELECTED_PRESETS],
-        customItemDefs: [],   // タブ②で作成：{ id, category, name, emoji, unit, baseAmount:1, co2PerBase, step, max, note, isCustomDef:true }
-        customPresets: [],    // タブ③で作成：パック(type:'pack', members:[...]) または 単体合算メニュー
-        themeMode: 'auto',    // 'auto' | 'manual'
+        customItemDefs: [],
+        customPresets: [],
+        themeMode: 'auto',
         manualThemeTitle: '',
-        lockMode: 'passcode', // 'none' | 'longpress' | 'passcode'（初期値はパスワードロック）
+        lockMode: 'passcode',
         lockPasscode: 'admin',
 
-        // セッション状態（生徒画面＆モーダルUI）
         activeTab: 'food',
-        presetTargetMode: 'current', // 'current' | 'A' | 'B'
+        presetTargetMode: 'current',
         isFocusFullscreen: false,
         quantities: {},
         currentLabel: '宮崎牛焼肉弁当',
         planA: null,
         planB: null,
 
-        // 教師用モーダルUI状態
         teacherActiveTab: 'select',
         teacherPresetFilter: 'all',
         aiCandidates: [],
-        presetCreateMode: 'pack', // 'pack'（デフォルト：まとめて作成→生徒画面は1つ1つ表示） | 'bundle'
+        presetCreateMode: 'pack',
         presetPickerCat: 'all',
-        presetDraftValues: {}, // タブ③で選択中の { itemId: qty }
-        presetDraftNames: {}   // パック作成モード用の個別ボタン名 { itemId: customName }
+        presetDraftValues: {},
+        presetDraftNames: {}
       };
 
       function getAllItems() {
@@ -1341,7 +1464,6 @@
         return getAllPresets().find(p => p.id === id) || null;
       }
 
-      // まとめプリセット（パック）を生徒画面用の1つ1つの項目プリセット配列へ展開する
       function getPackMembers(preset) {
         if (!preset) return [];
         if (preset.type !== 'pack') return [preset];
@@ -1399,7 +1521,6 @@
         if (parsed.themeMode === 'auto' || parsed.themeMode === 'manual') state.themeMode = parsed.themeMode;
         if (typeof parsed.manualThemeTitle === 'string') state.manualThemeTitle = parsed.manualThemeTitle;
         if (!parsed.version || parsed.version < 5) {
-          // 旧バージョン設定からの移行時はパスワード（admin）を標準適用
           state.lockMode = 'passcode';
           state.lockPasscode = 'admin';
         } else {
@@ -1429,7 +1550,6 @@
         }
       }
 
-      // ユーティリティ関数
       function normalizeText(str) {
         return String(str || '')
           .trim()
@@ -1515,7 +1635,7 @@
           chosen.forEach(p => {
             if (p.primaryCat) cats.add(p.primaryCat);
             if (p.region && p.region !== '全国') regions.add(p.region);
-            if (/弁当|定食|丼|焼き|鍋|ジンギスカン|ひつまぶし/.test(p.name)) hasBento = true;
+            if (/弁当|定食|丼|焼き|鍋|ジンギスカン|ひつまぶし|お好み焼き|あなごめし|かきフライ/.test(p.name)) hasBento = true;
             if (p.tag === 'custom') hasCustom = true;
           });
 
@@ -1626,7 +1746,6 @@
             const members = getPackMembers(preset);
             if (members.length === 0) return;
 
-            // まとめパックはグループ見出し付きで、中の項目を1つ1つ独立したボタンとして展開表示
             const groupWrap = document.createElement('div');
             groupWrap.className = `w-full rounded-xl border p-2.5 space-y-2 ${
               preset.tag === 'custom'
@@ -1793,7 +1912,6 @@
           const numEl = card.querySelector('[data-num]');
           const co2DisplayEl = card.querySelector('[data-co2-display]');
 
-          // スライド操作が途切れないよう、リスト全体を再生成せず該当カードのみを更新する
           const updateQty = nextVal => {
             const cleaned = Math.max(0, Math.round((Number(nextVal) || 0) * 1000) / 1000);
             state.quantities[item.id] = cleaned;
@@ -1850,7 +1968,6 @@
         document.getElementById('total-kg').textContent = formatCO2(total);
         document.getElementById('total-g').textContent = Math.round(total * 1000).toLocaleString('ja-JP');
 
-        // わかりやすい換算（スギの木1本：年間約8.8kg吸収→1日約0.0241kg、ガソリン車：0.13kg/km、スマホ充電：0.006kg/回）
         const treeDays = total / (8.8 / 365);
         const carKm = total / 0.13;
         const phoneCharges = total / 0.006;
@@ -1860,7 +1977,6 @@
         document.getElementById('equiv-car').textContent = `${carKm.toFixed(1)} km`;
         document.getElementById('equiv-phone').textContent = `${Math.round(phoneCharges).toLocaleString('ja-JP')} 回`;
 
-        // カテゴリー別の積み上げ棒グラフ＆凡例
         const stackedBar = document.getElementById('category-stacked-bar');
         const legendEl = document.getElementById('category-legend');
         stackedBar.innerHTML = '';
@@ -1890,35 +2006,32 @@
           legendEl.appendChild(leg);
         });
 
-        // 項目別の内訳バー
         document.getElementById('selected-count').textContent = `${summary.activeItems.length}項目`;
         const breakdownEl = document.getElementById('item-breakdown-bars');
         breakdownEl.innerHTML = '';
 
         if (summary.activeItems.length === 0) {
           breakdownEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">左のパネルから項目やプリセットを選ぶと内訳が表示されます。</p>';
-          return;
+        } else {
+          const maxItemCo2 = summary.activeItems[0].co2 || 1;
+          summary.activeItems.forEach(item => {
+            const catDef = mainCats.find(c => c.id === item.category) || mainCats[0];
+            const pct = Math.max(4, (item.co2 / maxItemCo2) * 100);
+            const row = document.createElement('div');
+            row.className = 'space-y-1';
+            row.innerHTML = `
+              <div class="flex items-center justify-between text-xs gap-2">
+                <span class="font-bold text-slate-700 truncate">${item.emoji} ${escapeHtml(item.name)} <span class="text-slate-400 font-normal">(${escapeHtml(item.amountLabel)})</span></span>
+                <span class="font-extrabold text-slate-900 tabular-nums shrink-0">${formatCO2(item.co2)} kg</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="${catDef.bgClass} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            `;
+            breakdownEl.appendChild(row);
+          });
         }
 
-        const maxItemCo2 = summary.activeItems[0].co2 || 1;
-        summary.activeItems.forEach(item => {
-          const catDef = mainCats.find(c => c.id === item.category) || mainCats[0];
-          const pct = Math.max(4, (item.co2 / maxItemCo2) * 100);
-          const row = document.createElement('div');
-          row.className = 'space-y-1';
-          row.innerHTML = `
-            <div class="flex items-center justify-between text-xs gap-2">
-              <span class="font-bold text-slate-700 truncate">${item.emoji} ${escapeHtml(item.name)} <span class="text-slate-400 font-normal">(${escapeHtml(item.amountLabel)})</span></span>
-              <span class="font-extrabold text-slate-900 tabular-nums shrink-0">${formatCO2(item.co2)} kg</span>
-            </div>
-            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-              <div class="${catDef.bgClass} h-full rounded-full transition-all duration-300" style="width: ${pct}%"></div>
-            </div>
-          `;
-          breakdownEl.appendChild(row);
-        });
-
-        // CFPの流れアニメーションへ最新データを連携
         if (flowAnimator) {
           flowAnimator.updateData(summary);
         }
@@ -1938,18 +2051,16 @@
         let lastTime = 0;
 
         let lastSummary = { total: 0, activeItems: [] };
-        let selectedTargetId = '__all__'; // '__all__' または個別item.id
-        let activePlan = null; // { title, emoji, total, stages: [{ label, sub, icon, color, co2, pct }] }
+        let selectedTargetId = '__all__';
+        let activePlan = null;
 
-        // アニメーション進行度：0.0〜4.0が4工程の移動＆積算、4.0〜5.4がトータル強調待機
-        const CYCLE_DURATION = 9.2; // 1周の秒数
+        const CYCLE_DURATION = 9.2;
         let animSec = 0;
-        let puffs = []; // 各工程から立ち上るCO2の粒 { x, y, vx, vy, r, alpha, color }
+        let puffs = [];
         let lastStageTriggered = -1;
 
         const STAGE_COLORS = ['#e11d48', '#f59e0b', '#0ea5e9', '#10b981'];
 
-        // 項目ごとのライフサイクル4工程（学習用LCA目安比率）
         function getItemLifecycleDef(item) {
           const id = item.id;
           const cat = item.category;
@@ -2046,7 +2157,6 @@
           const items = summary.activeItems || [];
           if (items.length === 0) return null;
 
-          // 個別アイテム表示
           if (targetId !== '__all__') {
             const target = items.find(x => x.id === targetId);
             if (target) {
@@ -2067,12 +2177,10 @@
             }
           }
 
-          // 1項目だけ選択中の場合は、その項目の専用工程名で表示
           if (items.length === 1) {
             return buildPlan(summary, items[0].id);
           }
 
-          // 複数項目の合計表示（4工程を合算）
           const sums = [0, 0, 0, 0];
           items.forEach(item => {
             const defs = getItemLifecycleDef(item);
@@ -2117,7 +2225,6 @@
 
           if (items.length === 0) return;
 
-          // 選択中アイテムが消えていたら合計に戻す
           if (selectedTargetId !== '__all__' && !items.some(x => x.id === selectedTargetId)) {
             selectedTargetId = '__all__';
           }
@@ -2228,10 +2335,9 @@
             }
           }
 
-          // 進行タイムライン設計（0〜7.2秒で4工程を順次通過、7.2〜9.2秒はトータル完成表示）
           const travelSec = 7.2;
-          const stageDur = travelSec / 4; // 1.8秒/工程
-          const stageProgress = Math.min(4, animSec / stageDur); // 0.0 〜 4.0
+          const stageDur = travelSec / 4;
+          const stageProgress = Math.min(4, animSec / stageDur);
           const activeStageIdx = Math.min(3, Math.floor(stageProgress));
           const inStageT = stageProgress < 4 ? (stageProgress - activeStageIdx) : 1;
           const isFinished = stageProgress >= 4;
@@ -2248,21 +2354,18 @@
           const maxStageCo2 = Math.max(...stages.map(s => s.co2), 0.01);
           const stageCenters = stages.map((_, i) => padX + i * (cardW + gap) + cardW / 2);
 
-          // 各工程の真ん中を通過した瞬間にCO2の雲（パーティクル）を発生
           if (!paused && !isFinished && activeStageIdx > lastStageTriggered && inStageT >= 0.2) {
             lastStageTriggered = activeStageIdx;
             const st = stages[activeStageIdx];
             spawnPuffs(stageCenters[activeStageIdx], cardTop + 6, st.color, st.co2, maxStageCo2);
           }
 
-          // 上部タイトル（現在見ている対象）
           ctx.fillStyle = '#0f172a';
           ctx.font = '800 11.5px "Noto Sans JP", sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'top';
           ctx.fillText(`${activePlan.emoji} ${activePlan.title} の流れ`, padX, 8);
 
-          // 右上ステータス（現在どの工程か）
           const statusTxt = isFinished
             ? '🏁 トータル完成！'
             : `ステップ ${activeStageIdx + 1}/4：${stages[activeStageIdx].label}`;
@@ -2271,7 +2374,6 @@
           ctx.textAlign = 'right';
           ctx.fillText(statusTxt, width - padX, 8);
 
-          // 1. 立ち上るCO2の雲パーティクルの更新・描画（工程カードの背後にふわっと昇る）
           for (let i = puffs.length - 1; i >= 0; i--) {
             const pf = puffs[i];
             if (!paused) {
@@ -2293,14 +2395,12 @@
             ctx.restore();
           }
 
-          // 2. 4つの工程ステーションカード＋矢印
           stages.forEach((st, i) => {
             const x = padX + i * (cardW + gap);
             const passed = isFinished || i < activeStageIdx;
             const current = !isFinished && i === activeStageIdx;
             const revealed = passed || (current && inStageT >= 0.25);
 
-            // 工程間の矢印
             if (i < 3) {
               const ax1 = x + cardW + 1;
               const ax2 = x + cardW + gap - 1;
@@ -2322,7 +2422,6 @@
               ctx.restore();
             }
 
-            // カード本体
             ctx.save();
             drawRoundRect(x, cardTop, cardW, cardH, 10);
             ctx.fillStyle = current ? st.color + '16' : (passed ? '#ffffff' : '#f8fafc');
@@ -2331,7 +2430,6 @@
             ctx.lineWidth = current ? 2.4 : 1.4;
             ctx.stroke();
 
-            // 上部カラー帯（工程のCFPの大きさに比例したミニバー）
             const miniRatio = maxStageCo2 > 0 ? st.co2 / maxStageCo2 : 0;
             const barFillW = revealed ? Math.max(6, (cardW - 12) * miniRatio) : 0;
             drawRoundRect(x + 6, cardTop + 6, cardW - 12, 5, 3);
@@ -2343,24 +2441,20 @@
               ctx.fill();
             }
 
-            // アイコン
             const cx = x + cardW / 2;
             ctx.font = `${current ? 21 : 18}px "Noto Sans JP", sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(st.icon, cx, cardTop + 26);
 
-            // 工程名
             ctx.fillStyle = '#0f172a';
             ctx.font = `800 ${cardW < 88 ? 9.5 : 10.5}px "Noto Sans JP", sans-serif`;
             ctx.fillText(st.label, cx, cardTop + 47);
 
-            // サブ説明
             ctx.fillStyle = '#64748b';
             ctx.font = `600 ${cardW < 88 ? 8 : 9}px "Noto Sans JP", sans-serif`;
             ctx.fillText(st.sub, cx, cardTop + 60);
 
-            // この工程のCFP値と割合
             if (revealed) {
               ctx.fillStyle = st.color;
               ctx.font = `800 ${cardW < 88 ? 10.5 : 12}px "Noto Sans JP", sans-serif`;
@@ -2377,7 +2471,6 @@
             ctx.restore();
           });
 
-          // 3. 進行トラック（左→右に動くアイテムアイコン）
           const trackLeft = stageCenters[0];
           const trackRight = stageCenters[3];
           ctx.save();
@@ -2389,14 +2482,12 @@
           ctx.lineTo(trackRight, trackY);
           ctx.stroke();
 
-          // 移動体の現在X座標
           let carrierX = trackRight;
           if (!isFinished) {
             const norm = Math.min(1, stageProgress / 3.4);
             carrierX = trackLeft + (trackRight - trackLeft) * norm;
           }
 
-          // 進行済みトラックのハイライト
           ctx.strokeStyle = '#059669';
           ctx.lineWidth = 5;
           ctx.beginPath();
@@ -2404,7 +2495,6 @@
           ctx.lineTo(carrierX, trackY);
           ctx.stroke();
 
-          // 各工程の節目ドット
           stageCenters.forEach((sx, i) => {
             const reached = isFinished || carrierX >= sx - 2;
             ctx.beginPath();
@@ -2416,7 +2506,6 @@
             ctx.stroke();
           });
 
-          // 移動するアイテムバッジ
           ctx.beginPath();
           ctx.arc(carrierX, trackY, 12, 0, Math.PI * 2);
           ctx.fillStyle = '#ffffff';
@@ -2430,7 +2519,6 @@
           ctx.fillText(activePlan.emoji, carrierX, trackY + 0.5);
           ctx.restore();
 
-          // 4. 下部：リアルタイム累計トータルCFPバー（工程ごとに色分けして積み上がる）
           let cumCo2 = 0;
           const stageFillFracs = stages.map((st, i) => {
             let f = 0;
@@ -2445,7 +2533,6 @@
           const barW = usableW;
 
           ctx.save();
-          // 累計テキスト（左：見出し、右：現在累計 / トータル）
           ctx.fillStyle = '#334155';
           ctx.font = '800 10.5px "Noto Sans JP", sans-serif';
           ctx.textAlign = 'left';
@@ -2457,12 +2544,10 @@
           ctx.textAlign = 'right';
           ctx.fillText(`${formatCO2(cumCo2)} / ${formatCO2(activePlan.total)} kg-CO₂e`, width - padX, barTop - 2);
 
-          // バー背景
           drawRoundRect(padX, barTop, barW, barH, 8);
           ctx.fillStyle = '#e2e8f0';
           ctx.fill();
 
-          // 色分け積み上げセグメント
           ctx.save();
           drawRoundRect(padX, barTop, barW, barH, 8);
           ctx.clip();
@@ -2484,7 +2569,6 @@
           });
           ctx.restore();
 
-          // バー枠線
           drawRoundRect(padX, barTop, barW, barH, 8);
           ctx.strokeStyle = isFinished ? '#059669' : '#cbd5e1';
           ctx.lineWidth = isFinished ? 2 : 1;
@@ -2526,8 +2610,6 @@
 
       // ==========================================
       // 9. 比較モード（プランA vs プランB）
-      // ==========================================
-      // 8. 比較モード（プランA vs プランB）
       // ==========================================
       function saveCurrentToPlan(slot) {
         const summary = calculateSummary(state.quantities);
@@ -2615,7 +2697,7 @@
       }
 
       // ==========================================
-      // 9. 教師用設定画面（4タブ・ロック解除）
+      // 10. 教師用設定画面（4タブ・ロック解除）
       // ==========================================
       function requestOpenTeacherModal() {
         if (state.lockMode === 'none') {
@@ -2690,7 +2772,11 @@
           btn.className = `px-3 py-1.5 min-h-[36px] rounded-xl text-xs font-bold transition ${
             active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
           }`;
-          const countSuffix = f.id === 'custom' ? ` (${state.customPresets.length})` : '';
+          const countSuffix = f.id === 'custom'
+            ? ` (${state.customPresets.length})`
+            : f.id === 'pack'
+              ? ` (${getAllPresets().filter(p => p.tag === 'pack').length})`
+              : '';
           btn.textContent = `${f.label}${countSuffix}`;
           btn.addEventListener('click', () => {
             state.teacherPresetFilter = f.id;
@@ -2782,7 +2868,7 @@
         });
       }
 
-      // --- タブ②：カスタム項目作成（内蔵DB検索＋AI候補出力） ---
+      // --- タブ②：カスタム項目作成 ---
       function renderTeacherDBCandidates(rawQuery) {
         const q = normalizeText(rawQuery);
         document.getElementById('btn-t-db-clear').classList.toggle('hidden', !rawQuery);
@@ -2887,7 +2973,6 @@ JSON配列のみ出力してください。`;
           renderTeacherDBCandidates(query);
           showToast(`AIから${state.aiCandidates.length}件の候補を取得しました`);
         } catch (err) {
-          // APIキー未設定・オフライン時のフォールバック候補生成
           const qNorm = normalizeText(query);
           const partial = CFP_DATABASE.filter(i =>
             qNorm.split(/\s+/).some(token => token.length >= 2 && normalizeText(`${i.name} ${i.keywords}`).includes(token))
@@ -2985,7 +3070,7 @@ JSON配列のみ出力してください。`;
         document.getElementById('btn-t-ci-cancel-edit').classList.add('hidden');
       }
 
-      // --- タブ③：プリセットを作成（1つ1つ個別作成［デフォルト］／セット作成） ---
+      // --- タブ③：プリセットを作成 ---
       const PICKER_CATS = [
         { id: 'all', label: 'すべて' },
         { id: 'custom_only', label: '★カスタム' },
@@ -3004,7 +3089,6 @@ JSON配列のみ出力してください。`;
       }
 
       function renderTeacherCreatePresetTab() {
-        // モードラジオの同期
         document.querySelectorAll('input[name="cp-create-mode"]').forEach(r => {
           r.checked = r.value === state.presetCreateMode;
         });
@@ -3031,7 +3115,6 @@ JSON配列のみ出力してください。`;
           submitBtn.className = 'px-6 py-2.5 min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm shadow-sm transition';
         }
 
-        // カテゴリー絞り込みボタン
         const catBar = document.getElementById('t-cp-picker-cat-bar');
         catBar.innerHTML = '';
         PICKER_CATS.forEach(c => {
@@ -3057,7 +3140,6 @@ JSON配列のみ出力してください。`;
         const grid = document.getElementById('t-cp-picker-grid');
         const q = normalizeText(document.getElementById('t-cp-picker-search').value);
 
-        // カスタム項目を先頭に並べて見つけやすくする
         const allItems = [...state.customItemDefs, ...BASE_ITEMS];
         const filtered = allItems.filter(item => {
           if (state.presetPickerCat === 'custom_only' && !item.isCustomDef) return false;
@@ -3148,7 +3230,6 @@ JSON配列のみ出力してください。`;
         document.getElementById('t-cp-selected-badge').textContent = `${entries.length}項目選択中`;
         document.getElementById('t-cp-ind-count').textContent = `生徒画面に${entries.length}個表示`;
 
-        // 1. まとめプリセット（パック）モードのプレビューカード描画
         const indContainer = document.getElementById('t-cp-individual-preview');
         indContainer.innerHTML = '';
 
@@ -3188,7 +3269,6 @@ JSON配列のみ出力してください。`;
           });
         }
 
-        // 2. セット作成モードの合計＆ドラフト一覧描画
         const total = entries.reduce((sum, x) => sum + getItemCO2(x.item, x.qty), 0);
         document.getElementById('t-cp-total-preview').textContent = formatCO2(total);
 
@@ -3285,7 +3365,7 @@ JSON配列のみ出力してください。`;
       }
 
       // ==========================================
-      // 10. 全画面表示（iPad第8世代最適化）
+      // 11. 全画面表示（iPad第8世代最適化）
       // ==========================================
       function updateFullscreenUI() {
         const iconEl = document.getElementById('fs-btn-icon');
@@ -3326,7 +3406,7 @@ JSON配列のみ出力してください。`;
       }
 
       // ==========================================
-      // 11. トースト通知 & 初期化・イベント登録
+      // 12. トースト通知 & 初期化・イベント登録
       // ==========================================
       function showToast(message, type = 'info') {
         const container = document.getElementById('toast-container');
@@ -3625,14 +3705,13 @@ JSON配列のみ出力してください。`;
           }
 
           if (state.presetCreateMode === 'pack') {
-            // まとめプリセット（パック）として1つに保存し、生徒画面では中の項目を1つ1つ表示する
             const editId = document.getElementById('t-cp-edit-id').value;
             const emoji = document.getElementById('t-cp-pack-emoji').value.trim() || '📦';
             const packName = document.getElementById('t-cp-pack-name').value.trim();
             const primaryCat = document.getElementById('t-cp-pack-cat').value;
 
             if (!packName) {
-              showToast('まとめプリセット名（例：宮崎ご当地お弁当）を入力してください', 'warn');
+              showToast('まとめプリセット名（例：広島ご当地グルメパック）を入力してください', 'warn');
               document.getElementById('t-cp-pack-name').focus();
               return;
             }
@@ -3693,7 +3772,6 @@ JSON配列のみ出力してください。`;
             return;
           }
 
-          // 合算メニュー作成モード（複数項目を1つに合算）
           const editId = document.getElementById('t-cp-edit-id').value;
           const emoji = document.getElementById('t-cp-emoji').value.trim() || '🍱';
           const name = document.getElementById('t-cp-name').value.trim();
@@ -3769,7 +3847,6 @@ JSON配列のみ出力してください。`;
           }
         });
 
-        // エクスポート：生徒配布用リンクをコピー（設定をURLに埋め込み）
         document.getElementById('btn-copy-share-url').addEventListener('click', () => {
           try {
             const baseUrl = window.location.href.split('#')[0];
@@ -3789,7 +3866,6 @@ JSON配列のみ出力してください。`;
           }
         });
 
-        // エクスポート：コピー（iFrame対応のため execCommand('copy') を使用）
         document.getElementById('btn-export-copy').addEventListener('click', () => {
           const ta = document.getElementById('t-json-textarea');
           ta.value = JSON.stringify(getExportableConfig(), null, 2);
@@ -3803,7 +3879,6 @@ JSON配列のみ出力してください。`;
           }
         });
 
-        // エクスポート：ファイル保存
         document.getElementById('btn-export-download').addEventListener('click', () => {
           const jsonStr = JSON.stringify(getExportableConfig(), null, 2);
           const blob = new Blob([jsonStr], { type: 'application/json' });
@@ -3818,7 +3893,6 @@ JSON配列のみ出力してください。`;
           showToast('設定ファイル（.json）を保存しました');
         });
 
-        // インポート：ファイル読込
         document.getElementById('input-import-file').addEventListener('change', e => {
           const file = e.target.files?.[0];
           if (!file) return;
@@ -3841,7 +3915,6 @@ JSON配列のみ出力してください。`;
           e.target.value = '';
         });
 
-        // インポート：テキスト読込
         document.getElementById('btn-import-text').addEventListener('click', () => {
           try {
             const parsed = JSON.parse(document.getElementById('t-json-textarea').value);
@@ -3857,7 +3930,7 @@ JSON配列のみ出力してください。`;
           }
         });
 
-        // --- 簡易ロック解除モーダル（長押し＆4桁パスコード） ---
+        // --- 簡易ロック解除モーダル（長押し＆パスワード） ---
         const lockModal = document.getElementById('lock-modal');
         document.getElementById('btn-close-lock-modal').addEventListener('click', () => lockModal.classList.add('hidden'));
         lockModal.addEventListener('click', e => { if (e.target === lockModal) lockModal.classList.add('hidden'); });
